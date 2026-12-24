@@ -1,0 +1,16 @@
+{
+  "name": "tab-language",
+  "version": "0.1.0",
+  "description": "Tab: a tiny app language that compiles to plain JavaScript",
+  "type": "module",
+  "bin": {
+    "tab": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build:examples": "node src/cli.js build examples/counter.tab"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

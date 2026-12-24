@@ -1,0 +1,15 @@
+import { title } from "./labels.tab"
+
+state count = 0
+
+fn increment() {
+  count = count + 1
+}
+
+view {
+  <main>
+    <h1>{title}</h1>
+    <p>Count: {count}</p>
+    <button on:click={increment}>Add one</button>
+  </main>
+}
