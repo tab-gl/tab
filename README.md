@@ -1,6 +1,6 @@
 # Tab
 
-Tab is a small, hand-written language for browser apps. It compiles `.tab` files to plain JavaScript and uses a tiny DOM runtime; there is no framework, bundler, or source map.
+A small, English-first programming language for building reactive apps. Tab is hand-written and compiles `.tab` files to plain JavaScript, using a tiny DOM runtime with no framework, bundler, or source maps.
 
 ## Run it
 
