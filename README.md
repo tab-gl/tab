@@ -501,7 +501,7 @@ $ tab dist
 [4/4] verifying the written file
 built dist/tab.js
   9 modules: compiler, runtime, stdlib, UI tags
-  184.8 kB raw · 40.8 kB gzip · built in 41 ms
+  185.5 kB raw · 41.2 kB gzip · built in 39 ms
 ```
 
 The sizes above are measured from the file that was written, so they match what your
@@ -669,6 +669,9 @@ instead of `inline-1.tab`.
   generated code, so pin the exact version in the URL and test before bumping.
 * **Caching.** Serve `dist/tab.js` with a long `max-age` and a version in the path or query
   (`?v=0.3.0`); it never changes between releases.
+* **Browsers.** The bundle is shipped as written — no transpiling. It needs ES2020 syntax
+  plus `replaceAll`, `.at()` and `Object.hasOwn`, so Chrome/Edge 93+, Firefox 92+ and
+  Safari 15.4+ (late 2021 and later) run it as-is.
 * **Which is which.** `tab build` bundles *your project* (`dist/app.js`), `tab dist` builds
   *the toolchain* (`dist/tab.js`). The two are independent and can be used together.
 
@@ -734,7 +737,8 @@ node src/cli.js test examples/todo
 * Components render into `#app` unless you mount somewhere else yourself.
 * No `await` (use `.then()` — the compiler suggests the rewrite), no `this`, no classes,
   no build plugins. Modules, state, markup and functions are the whole surface.
-* Everything compiles to ES2020. Any browser from the last few years works.
+* The compiler emits ES2020. The runtime uses a few ES2021/ES2022 built-ins
+  (`replaceAll`, `.at`, `Object.hasOwn`), so it targets browsers from late 2021 on.
 
 ```sh
 node --test                     # the full suite
