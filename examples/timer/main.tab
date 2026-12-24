@@ -1,0 +1,31 @@
+// `onMount` runs once when the app appears; `onCleanup` runs when it goes away.
+state elapsed = 0
+state running = true
+
+do toggle() {
+  running = !running
+}
+
+do reset() {
+  elapsed = 0
+}
+
+onMount(do() {
+  let timer = setInterval(do() {
+  if (running) {
+    elapsed = elapsed + 1
+  }
+}, 1000)
+  onCleanup(do() { clearInterval(timer) })
+})
+
+view {
+  <main class="app">
+    <h1>Uptime</h1>
+    <p class="clock">{elapsed}s</p>
+    <div class="row">
+      <button class="primary" on:click={toggle}>{running ? "Pause" : "Resume"}</button>
+      <button class="ghost" on:click={reset}>Reset</button>
+    </div>
+  </main>
+}

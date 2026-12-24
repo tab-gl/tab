@@ -1,0 +1,24 @@
+import { Counter } from "./components/counter.tab"
+
+state amount = 1
+
+do changeStep(event) {
+  let next = Number(event.target.value)
+  // Keep the step positive; `??` falls back when the input is empty.
+  amount = next > 0 ? next : 1
+}
+
+view {
+  <main class="app">
+    <header>
+      <h1>Counters</h1>
+      <p>Three counters, one component. Each keeps its own state.</p>
+    </header>
+    <label class="field">Step size<input type="number" min="1" value={amount} on:input={changeStep}></label>
+    <div class="row">
+      <Counter step={amount} />
+      <Counter step={amount} start={10} />
+      <Counter />
+    </div>
+  </main>
+}

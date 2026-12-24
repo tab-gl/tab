@@ -1,0 +1,7 @@
+body { background: #0f1015; color: #ececf1; font-family: ui-monospace, monospace; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+.app { text-align: center; }
+h1 { font-size: 1rem; letter-spacing: .3em; text-transform: uppercase; color: #8b8f9a; margin-bottom: .5rem; }
+.clock { font-size: 4rem; margin: 0 0 1.5rem; color: #7dd3fc; }
+button { font: inherit; padding: .5rem 1rem; border-radius: 10px; cursor: pointer; border: 1px solid #7dd3fc; }
+.primary { background: #7dd3fc; color: #0f1015; }
+.ghost { background: none; color: #7dd3fc; margin-left: .5rem; }

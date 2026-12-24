@@ -1,0 +1,50 @@
+// A form with inline validation. Run `tab run examples/form/main.tab --types`
+// to have the annotations checked before the app starts.
+state name: string = ""
+state email: string = ""
+state sent = false
+
+do problem(): string {
+  if (name.trim() === "") {
+    return "Tell us your name"
+  } else if (!email.includes("@")) {
+    return "That email looks incomplete"
+  }
+  return ""
+}
+
+do submit(event) {
+  event.preventDefault()
+  if (problem() === "") {
+    sent = true
+  }
+}
+
+do restart() {
+  name = ""
+  email = ""
+  sent = false
+}
+
+view {
+  <main class="app">
+    <h1>Contact</h1>
+    {if (sent) {
+      <p class="ok">Thanks, {name}! We'll reply to {email}.</p>
+      <button class="primary" on:click={restart}>Write another</button>
+    } else {
+      <form on:submit={submit}>
+        <label class="field">
+          <span>Name</span>
+          <input value={name} on:input={do(event) { name = event.target.value }}>
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input type="email" value={email} on:input={do(event) { email = event.target.value }}>
+        </label>
+        <button class="primary">Send</button>
+      </form>
+      <p class="hint">{problem() === "" ? "Everything looks good" : problem()}</p>
+    }}
+  </main>
+}

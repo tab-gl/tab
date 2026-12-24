@@ -1,0 +1,20 @@
+// A component is a `do`, and a `view` makes it render. Props are parameters
+// with optional defaults; state is private to each place the component is used.
+export do Counter(step = 1, start = 0) {
+  state count = start
+  do add() {
+    count = count + step
+  }
+  do reset() {
+    count = start
+  }
+  view {
+    <section class="counter">
+      <p class="value">{count}</p>
+      <button class="primary" on:click={add}>+{step}</button>
+      {if (count !== start) {
+        <button class="ghost" on:click={reset}>Reset</button>
+      }}
+    </section>
+  }
+}

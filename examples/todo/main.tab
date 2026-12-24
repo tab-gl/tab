@@ -1,0 +1,47 @@
+import { addItem, toggleItem, removeItem, remaining } from "./lib/todo.tab"
+// `store` keeps the list in localStorage, so a reload keeps your todos.
+
+state todos = store("tab.todos", [])
+state draft = ""
+
+do submit(event) {
+  event.preventDefault()
+  todos = addItem(todos, draft)
+  draft = ""
+}
+
+view {
+  <main class="app">
+    <h1>Today</h1>
+    <form on:submit={submit}>
+      <input
+        value={draft}
+        placeholder="A thing to do"
+        on:input={do(event) { draft = event.target.value }}
+      >
+      <button class="primary">Add</button>
+    </form>
+    <ul class="todos">
+      {for (todo of todos) key={todo.id} {
+        <li class={todo.done ? "done" : ""}>
+          <label>
+            <input
+              type="checkbox"
+              checked={todo.done}
+              on:change={do() { todos = toggleItem(todos, todo.id) }}
+            >
+            <span>{todo.text}</span>
+          </label>
+          <button class="ghost" on:click={do() { todos = removeItem(todos, todo.id) }}>Remove</button>
+        </li>
+      }}
+    </ul>
+    {if (todos.length === 0) {
+      <p class="empty">Nothing yet. Add your first task above.</p>
+    } else if (remaining(todos) === 0) {
+      <p class="empty">All done. Nice.</p>
+    } else {
+      <p class="empty">{remaining(todos)} left of {todos.length}</p>
+    }}
+  </main>
+}

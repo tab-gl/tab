@@ -1,0 +1,22 @@
+import { Card } from "./components/card.tab"
+
+state notes = store("tab.notes", ["Ship the small version", "Read the diff"])
+
+view {
+  <main class="app">
+    <h1>Layout</h1>
+    <p class="lede">One component, two very different bodies. That is what children are for.</p>
+    <div class="grid">
+      <Card title="A list">
+        <ul>
+          {for (note of notes) key={note} {
+            <li>{note}</li>
+          }}
+        </ul>
+      </Card>
+      <Card title="A paragraph">
+        <p>Text, <strong>a bold bit</strong> and an interpolation all inside the same card: {notes.length} {notes.length === 1 ? "note" : "notes"} stored.</p>
+      </Card>
+    </div>
+  </main>
+}

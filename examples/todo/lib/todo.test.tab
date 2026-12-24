@@ -1,0 +1,25 @@
+import { addItem, toggleItem, removeItem, remaining } from "./todo.tab"
+
+test("addItem trims text and ignores blanks", do() {
+  assertEqual(addItem([], "  milk  "), [{ id: 1, text: "milk", done: false }])
+  assertEqual(addItem([], "   "), [])
+})
+
+test("ids keep counting up", do() {
+  let items = addItem(addItem([], "one"), "two")
+  assertEqual(items[1].id, 2)
+})
+
+test("toggleItem flips only the matching todo", do() {
+  let items = addItem(addItem([], "one"), "two")
+  let toggled = toggleItem(items, 1)
+  assertEqual(toggled[0].done, true)
+  assertEqual(toggled[1].done, false)
+  assert(items[0].done === false)
+})
+
+test("removeItem drops one todo", do() {
+  let items = addItem(addItem([], "one"), "two")
+  assertEqual(removeItem(items, 2).length, 1)
+  assertEqual(remaining(items), 2)
+})

@@ -1,0 +1,27 @@
+// Pure list helpers. They return new lists instead of changing the ones they
+// get, so `todos = addItem(todos, text)` always triggers a rerender.
+export do addItem(items, text) {
+  let trimmed = text.trim()
+  if (trimmed === "") {
+    return items
+  }
+  let lastId = items.length === 0 ? 0 : items[items.length - 1].id
+  return push(items, { id: lastId + 1, text: trimmed, done: false })
+}
+
+export do toggleItem(items, id) {
+  return map(items, do(item) {
+  if (item.id !== id) {
+    return item
+  }
+  return { id: item.id, text: item.text, done: !item.done }
+})
+}
+
+export do removeItem(items, id) {
+  return filter(items, do(item) { return item.id !== id })
+}
+
+export do remaining(items) {
+  return filter(items, do(item) { return !item.done }).length
+}

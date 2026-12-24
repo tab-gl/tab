@@ -1,0 +1,40 @@
+// A hash router in a dozen lines: the URL is the state.
+state route = currentRoute()
+
+do currentRoute() {
+  let hash = globalThis.location ? location.hash : ""
+  let name = hash.replace("#/", "")
+  return name === "" ? "home" : name
+}
+
+do go(name) {
+  navigate("/" + name)
+}
+
+onMount(do() {
+  let listener = do() { route = currentRoute() }
+  addEventListener("hashchange", listener)
+  onCleanup(do() { removeEventListener("hashchange", listener) })
+})
+
+view {
+  <main class="app">
+    <nav>
+      <button class={route === "home" ? "tab active" : "tab"} on:click={do() { go("home") }}>Home</button>
+      <button class={route === "about" ? "tab active" : "tab"} on:click={do() { go("about") }}>About</button>
+      <button
+        class={route === "missing" ? "tab active" : "tab"}
+        on:click={do() { go("missing") }}>Broken link</button>
+    </nav>
+    {if (route === "home") {
+      <h1>Home</h1>
+      <p>The address bar says <code>#/home</code>. Reload and you land here again.</p>
+    } else if (route === "about") {
+      <h1>About</h1>
+      <p>Routing is just state that happens to live in the URL.</p>
+    } else {
+      <h1>Not found</h1>
+      <p>No page called <code>{route}</code>.</p>
+    }}
+  </main>
+}
