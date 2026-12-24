@@ -58,6 +58,11 @@ function parseArgs(argv) {
 }
 
 const color = process.env.NO_COLOR ? false : Boolean(process.stdout.isTTY);
+/** Paths inside the working directory stay relative; anything else is absolute. */
+const display = (file) => {
+  const relative = path.relative(process.cwd(), file);
+  return relative && !relative.startsWith("..") ? relative : file;
+};
 const paint = (code, text) => (color ? `\u001b[${code}m${text}\u001b[0m` : text);
 const fail = (message) => {
   console.error(paint("31;1", "error"), message);
@@ -157,8 +162,8 @@ async function commandBuild(args) {
     fileName: args.flags["file-name"] ?? "app.js",
   });
   const size = (result.js.length / 1024).toFixed(1);
-  console.log(`${paint("32;1", "built")} ${path.relative(process.cwd(), outDir)}/`);
-  for (const file of result.files) console.log(`  ${paint("2", path.relative(process.cwd(), file))}`);
+  console.log(`${paint("32;1", "built")} ${display(outDir)}/`);
+  for (const file of result.files) console.log(`  ${paint("2", display(file))}`);
   console.log(`  ${paint("2", `${result.modules.length} modules, ${size} kB, source map included`)}`);
 }
 
@@ -218,10 +223,10 @@ async function commandFmt(args) {
     if (formatted === source) continue;
     changed += 1;
     if (args.flags.check) {
-      console.log(`${paint("33", "not formatted")} ${path.relative(process.cwd(), file)}`);
+      console.log(`${paint("33", "not formatted")} ${display(file)}`);
     } else {
       await writeFile(file, formatted, "utf8");
-      console.log(`${paint("36", "formatted")} ${path.relative(process.cwd(), file)}`);
+      console.log(`${paint("36", "formatted")} ${display(file)}`);
     }
   }
   if (args.flags.check && changed) {
