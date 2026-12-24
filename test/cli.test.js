@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, stat, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
 const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 /** Run the CLI in `cwd`, capturing stdout/stderr and the exit code. */
 async function tab(args, cwd) {
@@ -174,6 +175,24 @@ test("tab serve renders the page before the client runs", async () => {
     assert.match(html, /__tabState/);
   } finally {
     child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// The bin is installed as a symlink (`node_modules/.bin/tab`). A plain
+// `import.meta.url === pathToFileURL(argv[1])` check fails there and the CLI
+// exits silently, which is exactly how `npx tab` would break.
+test("the CLI runs through a .bin symlink, like npx and a global install", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "tab-bin-"));
+  const link = path.join(dir, "tab");
+  try {
+    await symlink(path.join(root, "src", "cli.js"), link);
+    const { stdout } = await run(link, ["--version"]);
+    assert.match(stdout.trim(), /^Tab \d+\.\d+\.\d+$/);
+  } catch (error) {
+    if (error.code === "EPERM") return; // Windows without symlink rights
+    throw error;
+  } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });

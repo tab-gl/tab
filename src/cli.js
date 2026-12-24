@@ -2,7 +2,8 @@
 // The Tab command line: run, build, fmt, test, init.
 import { readFile, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadGraph, relativeId } from "./compiler.js";
 import { buildToDisk, bundle } from "./bundler.js";
 import { startDevServer } from "./dev.js";
@@ -21,7 +22,7 @@ Usage:
   tab run <entry.tab> [--port 3000] [--host 0.0.0.0] [--types] [--ssr]
   tab serve [entry.tab] [--port 3000]      server rendering, no build step
   tab build <entry.tab> [--out <dir>] [--types] [--title "My app"]
-  tab dist [--out <file>]                  the browser build: dist/tab.js
+  tab dist [--out <file>] [--quiet]        the browser build: dist/tab.js
   tab fmt [files or dirs...] [--check]
   tab test [files or dirs...] [--types] [--verbose]
   tab init [directory] [--force]
@@ -192,10 +193,15 @@ async function commandBuild(args) {
 async function commandDist(args) {
   const outFlag = args.flags.out ?? args.flags.output;
   const outFile = path.resolve(typeof outFlag === "string" ? outFlag : DEFAULT_OUT);
+  // `--quiet` keeps stdout clean for scripts (and for `npm pack --json`).
+  const quiet = Boolean(args.flags.quiet);
   const result = await buildDist({
     outFile,
-    onStep: (message, index) => console.log(`${paint("36;1", `[${index}/4]`)} ${message}`),
+    onStep: (message, index) => {
+      if (!quiet) console.log(`${paint("36;1", `[${index}/4]`)} ${message}`);
+    },
   });
+  if (quiet) return;
   console.log(`${paint("32;1", "built")} ${display(result.outFile)}`);
   console.log(`  ${paint("2", `${result.modules.length} modules: compiler, runtime, stdlib, UI tags`)}`);
   console.log(`  ${paint("2", `${formatSize(result.raw)} raw · ${formatSize(result.gzip)} gzip · built in ${result.durationMs} ms`)}`);
@@ -369,7 +375,27 @@ async function main() {
   }
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (invokedDirectly) await main();
+// npm installs a package's `bin` as a symlink (`.bin/tab`), so argv[1] is the
+// link, not this file. Compare real paths or the CLI exits silently when it is
+// run through npx, a global install or a local `.bin` shim.
+function selfPath() {
+  try {
+    return realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return fileURLToPath(import.meta.url);
+  }
+}
+
+function invokedDirectly() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return realpathSync(entry) === selfPath();
+  } catch {
+    return import.meta.url === pathToFileURL(entry).href;
+  }
+}
+
+if (invokedDirectly()) await main();
 
 export { main, parseArgs, VERSION };

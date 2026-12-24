@@ -23,8 +23,11 @@ const ATTRIBUTE_NAME = /[A-Za-z_:@$][A-Za-z0-9_:@$.-]*/;
 // Tags that never have children, so `<input>` and `<br>` can stay unclosed.
 // HTML void elements plus the UI tags that render one (`<field>`, `<pic>`, …),
 // so `<field value={name}>` never asks for a closing tag.
+//
+// `<col>` and `<link>` are HTML void elements, but in Tab they are UI tags — a
+// layout column and an anchor — so they take children like any other tag.
 const VOID_TAGS = new Set([
-  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+  "area", "base", "br", "embed", "hr", "img", "input", "meta",
   "param", "source", "track", "wbr",
   ...UI_VOID_TAGS,
 ]);

@@ -73,6 +73,11 @@ function lineOfMatch(source, specifier) {
   return source.slice(0, index).split("\n").length;
 }
 
+/** The version the browser entry claims, so the banner and `Tab.version` agree. */
+export function declaredBrowserVersion(source) {
+  return /export const VERSION = "([^"]+)"/.exec(String(source))?.[1] ?? null;
+}
+
 function moduleId(root, file) {
   const relative = toPosix(path.relative(root, file)).replace(/\.js$/, "");
   return `tab:${relative.replace(/^src\//, "").replace(/^runtime\//, "")}`;
@@ -108,6 +113,17 @@ export async function buildBundle(root = REPO_ROOT) {
     }
     return found.id;
   };
+
+  const browserModule = modules.find((module) => module.id === "tab:browser");
+  const declared = browserModule ? declaredBrowserVersion(browserModule.source) : null;
+  if (declared && declared !== version) {
+    throw new TabError(`The browser build would be version ${version} but src/browser.js says ${declared}`, {
+      filename: "src/browser.js",
+      line: 1,
+      column: 1,
+      help: "keep VERSION in src/browser.js and version in package.json in step",
+    });
+  }
 
   const converted = modules.map((module) => ({
     id: module.id,

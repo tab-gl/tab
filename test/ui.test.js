@@ -95,6 +95,26 @@ test("children, nesting and attributes survive", async () => {
   }
 });
 
+test("<col> and <link> take children even though HTML calls them void", async () => {
+  const app = await renderTab(`view {
+  <col class="menu">
+    <link href="/one">One</link>
+    <link href="/two">Two</link>
+  </col>
+}
+`);
+  try {
+    const column = app.find(".tab-col");
+    assert.equal(column.tagName.toLowerCase(), "div");
+    const links = app.findAll("a.tab-link");
+    assert.equal(links.length, 2);
+    assert.equal(links[0].getAttribute("href"), "/one");
+    assert.equal(links[1].textContent, "Two");
+  } finally {
+    app.cleanup();
+  }
+});
+
 test("head level, cell head, item active, tab selected, note tone and avatar size map to markup", async () => {
   const app = await renderTab(`state on = true
 

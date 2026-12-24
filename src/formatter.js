@@ -10,8 +10,10 @@ import { UI_VOID_TAGS } from "../runtime/ui.js";
 
 const INDENT = "  ";
 const WIDTH = 92;
+// `col` and `link` are UI tags in Tab (a layout column, an anchor), so they are
+// not in this list even though HTML treats them as void.
 const VOID_TAGS = new Set([
-  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+  "area", "base", "br", "embed", "hr", "img", "input", "meta",
   "param", "source", "track", "wbr",
   ...UI_VOID_TAGS,
 ]);

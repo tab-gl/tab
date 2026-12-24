@@ -91,6 +91,13 @@ test("building twice produces byte-identical output", async () => {
   assert.equal(second.raw, built.raw);
 });
 
+test("the browser entry and package.json must declare the same version", async () => {
+  const { declaredBrowserVersion } = await import("../src/dist.js");
+  assert.equal(declaredBrowserVersion('export const VERSION = "1.2.3";'), "1.2.3");
+  assert.equal(declaredBrowserVersion("export const VERSION = '1.2.3';"), null, "the build looks for the double-quoted form");
+  assert.equal(declaredBrowserVersion(await readFile(path.join(root, "src", "browser.js"), "utf8")), built.version);
+});
+
 test("validation rejects a bundle without its entry point or with imports", () => {
   assert.throws(() => validateBundle(bundle.replace('root.Tab = $require("tab:browser")', "root.Tab = undefined"), { version: built.version }), /entry point/);
   assert.throws(() => validateBundle(`${bundle}\nimport x from "./x.js";\n`, { version: built.version }), /import\/export/);
@@ -111,6 +118,14 @@ test("tab dist prints four steps and the measured sizes, and exits 0", async () 
   const sizeLine = stdout.split("\n").find((line) => line.includes("raw") && line.includes("gzip"));
   assert.ok(sizeLine, `the sizes are printed:\n${stdout}`);
   assert.match(sizeLine, /\d+(\.\d)? kB raw · \d+(\.\d)? kB gzip/);
+});
+
+test("--quiet writes the same bytes without printing anything", async () => {
+  const target = path.join(workDir, "quiet.js");
+  const { stdout, stderr } = await run(process.execPath, [cli, "dist", "--out", target, "--quiet"], { cwd: root });
+  assert.equal(stdout.trim(), "");
+  assert.equal(stderr.trim(), "");
+  assert.equal(await readFile(target, "utf8"), bundle);
 });
 
 test("a failed write exits nonzero with a readable error", async () => {

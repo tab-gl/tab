@@ -2,6 +2,8 @@
   "name": "tab-language",
   "version": "0.3.0",
   "description": "Tab: a small language for building apps, compiled to plain JavaScript",
+  "unpkg": "dist/tab.js",
+  "jsdelivr": "dist/tab.js",
   "type": "module",
   "bin": {
     "tab": "./src/cli.js"
@@ -10,7 +12,9 @@
     "src",
     "runtime",
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test",
@@ -18,17 +22,26 @@
     "build:examples": "node src/cli.js build examples/counter/main.tab --out examples/counter/dist",
     "build:cdn": "node src/cli.js dist",
     "fmt": "node src/cli.js fmt src runtime test examples",
-    "prepublishOnly": "node src/cli.js dist"
+    "test:dom": "node --test test/browser.test.js",
+    "test:browser": "node --test test/browser/chromium.test.js",
+    "prepack": "node src/cli.js dist --quiet",
+    "prepublishOnly": "node src/cli.js dist && node --test"
   },
   "keywords": [
     "language",
     "compiler",
     "frontend",
     "reactive",
-    "no-build"
+    "no-build",
+    "ui-tags",
+    "cdn"
   ],
   "engines": {
     "node": ">=20"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.1"
+  }
 }

@@ -474,6 +474,34 @@ function renderApp(app) {
 
 // --------------------------------------------------------------------- patch
 
+// Attributes whose value a browser resolves as a URL. A `javascript:` value in
+// one of these is executable, so both render paths filter them through
+// `sanitizeURL` — client and server agree because it is the same function.
+const URL_ATTRIBUTES = new Set(["href", "src", "action", "formaction", "poster", "data", "xlink:href"]);
+const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel", "sms", "ftp", "blob"]);
+const SAFE_IMAGE_DATA = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp)[;,]/;
+
+/**
+ * Keep a URL attribute value, or return null to drop it. Relative URLs,
+ * `#hash` links and query strings pass through; `javascript:`, `vbscript:`,
+ * `data:text/html,…` and friends do not. `src` may carry a `data:image/…` URI.
+ */
+export function sanitizeURL(name, value) {
+  if (!URL_ATTRIBUTES.has(String(name).toLowerCase())) return value;
+  if (value == null || typeof value === "boolean") return value;
+  const raw = String(value);
+  // Browsers strip control characters and whitespace before reading the
+  // scheme, so `java\nscript:` is still script. Normalise the same way.
+  const compact = raw.replace(/[\u0000-\u0020\u007f]/g, "");
+  const colon = compact.indexOf(":");
+  if (colon < 1) return raw; // relative path, #hash, ?query, //host
+  const scheme = compact.slice(0, colon).toLowerCase();
+  if (!/^[a-z][a-z0-9+.-]*$/.test(scheme)) return raw; // not a scheme at all
+  if (SAFE_SCHEMES.has(scheme)) return raw;
+  if (scheme === "data" && String(name).toLowerCase() === "src" && SAFE_IMAGE_DATA.test(compact.toLowerCase())) return raw;
+  return null;
+}
+
 const BOOLEAN_ATTRIBUTES = new Set([
   "allowfullscreen", "async", "autofocus", "autoplay", "checked", "controls", "default",
   "defer", "disabled", "formnovalidate", "hidden", "itemscope", "loop", "multiple",
@@ -482,6 +510,13 @@ const BOOLEAN_ATTRIBUTES = new Set([
 
 function setProp(dom, name, value) {
   if (name === "key" || name === "on") return;
+  if (!ATTRIBUTE_NAME.test(name)) return;
+  const safeValue = sanitizeURL(name, value);
+  if (safeValue === null) {
+    dom.removeAttribute(name);
+    return;
+  }
+  value = safeValue;
   const tag = dom.tagName ? dom.tagName.toLowerCase() : "";
   if (name === "class" || name === "className") {
     dom.className = value == null || value === false ? "" : String(value);
@@ -802,10 +837,16 @@ function styleToText(value) {
 }
 
 /** Attributes exactly the ones `setProp` would produce, escaped like text. */
+const ATTRIBUTE_NAME = /^[A-Za-z_:][A-Za-z0-9_:.$-]*$/;
+
 function attributesToHTML(tag, props = {}) {
   let out = "";
-  for (const [name, value] of Object.entries(props)) {
+  for (let [name, value] of Object.entries(props)) {
     if (name === "key" || name === "on") continue;
+    if (!ATTRIBUTE_NAME.test(name)) continue;
+    const safeValue = sanitizeURL(name, value);
+    if (safeValue === null) continue;
+    value = safeValue;
     if (name === "class" || name === "className") {
       if (value == null || value === false || value === "") continue;
       out += ` class="${escapeHTML(String(value))}"`;

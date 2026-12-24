@@ -501,7 +501,7 @@ $ tab dist
 [4/4] verifying the written file
 built dist/tab.js
   9 modules: compiler, runtime, stdlib, UI tags
-  185.5 kB raw · 41.2 kB gzip · built in 39 ms
+  187.9 kB raw · 42.0 kB gzip · built in 38 ms
 ```
 
 The sizes above are measured from the file that was written, so they match what your
@@ -665,6 +665,10 @@ instead of `inline-1.tab`.
 * **Dynamic values are escaped.** `{text}` inserts text nodes and attributes are set with
   the DOM, so data from `fetch` or `localStorage` cannot inject markup. Use `raw()` only
   for markup you produced yourself.
+* **URLs are filtered.** `href`, `src`, `action`, `formaction` and `poster` drop executable
+  schemes (`javascript:`, `vbscript:`, `data:text/html,…`) on both the server and the
+  client, including obfuscated spellings such as `java\tscript:`. Relative URLs, `#hash`,
+  `http(s)`, `mailto:`, `tel:` and `data:image/…` (on `src`) pass through.
 * **Pin the version.** The bundle is the compiler: upgrading it changes error messages and
   generated code, so pin the exact version in the URL and test before bumping.
 * **Caching.** Serve `dist/tab.js` with a long `max-age` and a version in the path or query
@@ -707,11 +711,73 @@ plain JavaScript
   No dependencies.
 * `src/` — the toolchain: lexer, parser, template parser, type checker, code generator,
   formatter, bundler and dev server.
-* `test/` — 249 tests: every language feature, the UI tags, the browser build, the
+* `test/` — 284 tests: every language feature, the UI tags, the browser build, the
   formatter's round trips, module semantics, the CLI, the dev server and every example.
+  264 of them run on a clean checkout; 12 more run once `npm install` brings in jsdom, and
+  8 are Playwright/Chromium tests.
 
 The generated code is readable on purpose: `state count = 0` becomes
 `const $s0 = $tab.state(0, "main.tab#count")` and `{count}` becomes `$s0.get()`.
+
+
+## Testing
+
+Three levels, in order of convenience. Only the first is needed to work on Tab.
+
+```sh
+node --test                 # 264 tests: no install, no dependencies
+npm install                 # adds jsdom + playwright (development only)
+npm run test:dom            # the browser build inside jsdom: real parser, selectors, events
+npx playwright install chromium
+npm run test:browser        # the same pages in real Chromium over HTTP, incl. CSP
+```
+
+* **`node --test`** — everything that does not need a browser: lexer, parser, codegen,
+  formatter, types, runtime, UI tags, modules, SSR, the CLI, the dev server, the browser
+  build's bytes, and the CDN bootstrap against the small fake DOM in `test/harness.js`.
+  Works on a clean checkout with no `npm install`.
+* **`npm run test:dom`** (`test/browser.test.js`) — evaluates the built `dist/tab.js`
+  inside jsdom, so the page is parsed by a real HTML parser, selectors are real, events are
+  real and `readyState` behaves like a page. Covers all 32 tags, reactivity, `data-mount`,
+  several programs, error isolation, disposal and the URL filter.
+* **`npm run test:browser`** (`test/browser/chromium.test.js`) — Playwright drives real
+  Chromium against an HTTP server: `defer`/`async`, layout from the stylesheet
+  (`getComputedStyle`), clicks, disposal, and a Content-Security-Policy that allows
+  `unsafe-eval` versus one that does not. The tests skip (with the install command in the
+  message) when Playwright or the Chromium binary is missing.
+
+The Chromium suite is the one that can disagree with the rest: jsdom has no layout engine
+and does not enforce CSP. Both suites are checked by hand before a release; `npm test`
+stays green without either dependency.
+
+## Releasing
+
+The published package is whatever `npm pack` produces. It is checked like this:
+
+```sh
+npm pack --dry-run                     # runs prepack: builds dist/tab.js
+npm pack --dry-run --json | grep tab.js
+npx tab dist --quiet                   # what prepack runs; --quiet keeps stdout clean
+```
+
+`prepack` builds `dist/tab.js` so the tarball always carries a bundle that matches the
+source, `prepublishOnly` builds it again and runs the test suite, and `unpkg`/`jsdelivr`
+in `package.json` point at it — which is what makes
+`https://cdn.jsdelivr.net/npm/tab-language@0.3.0/dist/tab.js` work without a build step on
+the consumer's side.
+
+Before tagging a release:
+
+1. `node --test` and `npm run test:dom` green; `npm run test:browser` green on a machine
+   with Chromium.
+2. `npm pack`, then install the tarball in an empty directory and run `tab --version`,
+   `tab init app`, `tab test`, `tab build` and `tab dist` from it. The tarball must not
+   need the repository.
+3. `npm run fmt -- --check` (or `tab fmt --check src test examples`) is clean.
+4. Bump `version` in `package.json` and `VERSION` in `src/browser.js` together — the bundle
+   banner carries it and `tab dist` fails the build if they disagree.
+5. `git tag vX.Y.Z`, publish, then confirm the jsDelivr and unpkg URLs answer for that
+   exact version.
 
 ---
 
@@ -741,7 +807,9 @@ node src/cli.js test examples/todo
   (`replaceAll`, `.at`, `Object.hasOwn`), so it targets browsers from late 2021 on.
 
 ```sh
-node --test                     # the full suite
+node --test                     # the full suite, no install needed
+npm run test:dom                # the bundle in jsdom (needs `npm install`)
+npm run test:browser            # the bundle in Chromium (needs Playwright + Chromium)
 node src/cli.js fmt src test examples
 ```
 
