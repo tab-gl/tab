@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "../src/bundler.js";
 import { installDom } from "./harness.js";
+import { loadGraph } from "../src/compiler.js";
+import { runTypeCheck } from "../src/check.js";
 
 const examplesDir = fileURLToPath(new URL("../examples", import.meta.url));
 
@@ -159,5 +161,16 @@ test("the router example reads the hash on start", async () => {
     assert.match(dom.root.querySelector("h1").textContent, /About/);
   } finally {
     dom.cleanup();
+  }
+});
+
+test("every example type checks cleanly", async () => {
+  for (const name of await exampleNames()) {
+    const entry = path.join(examplesDir, name, "main.tab");
+    const graph = await loadGraph(entry, { root: path.join(examplesDir, name) });
+    for (const module of graph.order) {
+      const problems = runTypeCheck(module.source, { filename: module.id });
+      assert.deepEqual(problems.map((problem) => problem.message), [], `${name}/${module.id} should type check`);
+    }
   }
 });

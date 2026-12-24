@@ -230,6 +230,7 @@ function normalize(children) {
   return out;
 }
 
+/** Turn anything iterable (or a single value) into an array for `{for}`. */
 export function iterate(value) {
   return toArray(value);
 }

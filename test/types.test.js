@@ -146,3 +146,39 @@ if (a) { a = 1 }`);
 test("the checker is exported for the CLI", () => {
   assert.equal(typeof TypeChecker, "function");
 });
+
+test("helpers declared inside a component are in scope", () => {
+  const errors = check(`export do Counter(step = 1) {
+  state count: number = 0
+  do add() { count = count + step }
+  do reset() { count = 0 }
+  view { <button on:click={add}>+{step}</button> }
+}`);
+  assert.deepEqual(errors.map((error) => error.message), []);
+});
+
+test("closures see the locals of the function around them", () => {
+  const errors = check(`state seconds = 0
+onMount(do() {
+  let timer = setInterval(do() { seconds = seconds + 1 }, 1000)
+  onCleanup(do() { clearInterval(timer) })
+})`);
+  assert.deepEqual(errors.map((error) => error.message), []);
+});
+
+test("browser globals are known names", () => {
+  const errors = check(`state hash = globalThis.location ? location.hash : ""
+view { <p>{hash}</p> }`);
+  assert.deepEqual(errors.map((error) => error.message), []);
+});
+
+test("a type error inside a nested function is still reported", () => {
+  const errors = check(`do outer() {
+  do inner(value: number) {
+    return value
+  }
+  return inner("text")
+}`);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /number/);
+});

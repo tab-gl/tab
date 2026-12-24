@@ -146,6 +146,9 @@ const GLOBALS = new Set([
   "localStorage", "navigator", "alert", "confirm", "prompt", "event", "undefined",
   "Number", "String", "Boolean", "Array", "Object", "parseInt", "parseFloat",
   "isNaN", "encodeURIComponent", "decodeURIComponent", "structuredClone",
+  "globalThis", "self", "addEventListener", "removeEventListener",
+  "requestAnimationFrame", "cancelAnimationFrame", "queueMicrotask",
+  "Error", "Map", "Set", "RegExp", "Symbol", "BigInt", "Intl", "crypto",
 ]);
 
 const STDLIB_SIGNATURES = {
@@ -196,6 +199,13 @@ export class TypeChecker {
     return this.errors;
   }
 
+  /** Params, return type and node for a `do`, with or without annotations. */
+  signatureOf(node) {
+    const params = node.params.map((param) => ({ name: param.name, type: this.annotation(param.annotation), optional: param.default != null }));
+    const returns = node.returnType ? this.annotation(node.returnType) : null;
+    return { kind: "function", params, returns, node };
+  }
+
   hoistDeclarations(body) {
     for (const node of body) {
       if (node.type === "Import") {
@@ -207,12 +217,10 @@ export class TypeChecker {
         this.scope.declare(node.name, { kind: node.type === "State" ? "state" : "let", type, declared: type, node });
       }
       if (node.type === "Function") {
-        const params = node.params.map((param) => ({ name: param.name, type: this.annotation(param.annotation), optional: param.default != null }));
-        const returns = node.returnType ? this.annotation(node.returnType) : null;
-        const signature = { kind: "function", params, returns, node };
-        this.scope.declare(node.name, { kind: node.isComponent ? "component" : "function", type: fnOf(params, returns ?? ANY) });
+        const signature = this.signatureOf(node);
+        this.scope.declare(node.name, { kind: node.isComponent ? "component" : "function", type: fnOf(signature.params, signature.returns ?? ANY) });
         this.localComponents = this.localComponents ?? new Set();
-        if (node.isComponent) this.localComponents.add(node.name);
+        this.localComponents.add(node.name);
         this.functions.set(node.name, signature);
         if (node.isComponent) this.components.set(node.name, signature);
       }
@@ -278,6 +286,9 @@ export class TypeChecker {
   block(body, scope = this.scope.child()) {
     const previous = this.scope;
     this.scope = scope;
+    // `do` helpers written inside a component or a function are visible to the
+    // whole block, exactly like top-level functions.
+    this.hoistDeclarations(body);
     for (const node of body) this.statement(node);
     this.scope = previous;
   }
@@ -297,7 +308,7 @@ export class TypeChecker {
   }
 
   functionDeclaration(node) {
-    const signature = this.functions.get(node.name);
+    const signature = this.functions.get(node.name) ?? this.signatureOf(node);
     const scope = this.scope.child();
     for (const param of signature.params) scope.declare(param.name, { kind: "param", type: param.type });
     if (node.isComponent) {
@@ -393,12 +404,9 @@ export class TypeChecker {
         const returns = node.returnType ? this.annotation(node.returnType) : null;
         const scope = this.scope.child();
         for (const param of params) scope.declare(param.name, { kind: "param", type: param.type });
-        const previous = this.scope;
         const previousReturn = this.returnType;
-        this.scope = scope;
         this.returnType = returns;
-        for (const statement of node.body) this.statement(statement);
-        this.scope = previous;
+        this.block(node.body, scope);
         this.returnType = previousReturn;
         return fnOf(params, returns ?? ANY);
       }

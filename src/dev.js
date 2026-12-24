@@ -80,6 +80,12 @@ events.onmessage = (message) => {
 };
 `;
 
+/** The module that boots the app and listens for hot updates. */
+function clientModule(entryPath, version) {
+  const source = HMR_CLIENT.replace("ENTRY_URL", JSON.stringify(`${entryPath}?v=${version}`));
+  return `<script type="module">${source}</script>`;
+}
+
 function shellHTML({ title, entryPath, version, css = null }) {
   return `<!doctype html>
 <html lang="en">
@@ -96,7 +102,7 @@ function shellHTML({ title, entryPath, version, css = null }) {
   </head>
   <body>
     <div id="app"></div>
-    <script type="module">${HMR_CLIENT.replace("ENTRY_URL", JSON.stringify(`${entryPath}?v=${version}`))}</script>
+    ${clientModule(entryPath, version)}
   </body>
 </html>
 `;
@@ -108,7 +114,10 @@ function shellHTML({ title, entryPath, version, css = null }) {
  */
 export async function startDevServer(entry, options = {}) {
   const entryPath = path.resolve(entry);
-  const root = path.resolve(options.root ?? path.dirname(entryPath));
+  // `src/main.tab` keeps the project root as the serving root, so `index.html`
+  // and `styles.css` next to it work; a flat entry serves its own folder.
+  const entryDir = path.dirname(entryPath);
+  const root = path.resolve(options.root ?? (path.basename(entryDir) === "src" ? path.dirname(entryDir) : entryDir));
   const port = options.port ?? 3000;
   const host = options.host ?? "0.0.0.0";
   const typecheck = Boolean(options.types);
@@ -335,9 +344,17 @@ export function rewriteImports(code, version) {
   });
 }
 
-/** Point a hand-written index.html at the compiled entry module. */
+/**
+ * Point a hand-written index.html at the compiled entry module and give it the
+ * same hot reload client the generated shell uses.
+ */
 function rewriteHTML(html, { entryURL, version }) {
-  return html
-    .replace(/<script\s+type="module"\s+src="[^"]*\.tab"[^>]*><\/script>/g, `<script type="module" src="${entryURL}?v=${version}"></script>`)
-    .replace("<head>", `<head>\n    <script>globalThis.__tabDev = true;</script>`);
+  const client = clientModule(entryURL, version);
+  const withClient = /<script\s+type="module"\s+src="[^"]*\.tab"[^>]*><\/script>/.test(html)
+    ? html.replace(/<script\s+type="module"\s+src="[^"]*\.tab"[^>]*><\/script>/g, client)
+    : html.includes("</body>")
+      ? html.replace("</body>", `    ${client}\n  </body>`)
+      : `${html}\n${client}`;
+  if (withClient.includes("__tabDev = true")) return withClient;
+  return withClient.replace("<head>", `<head>\n    <script>globalThis.__tabDev = true;</script>`);
 }

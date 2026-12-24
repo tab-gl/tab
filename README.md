@@ -309,7 +309,7 @@ plain JavaScript
   No dependencies.
 * `src/` — the toolchain: lexer, parser, template parser, type checker, code generator,
   formatter, bundler and dev server.
-* `test/` — 182 tests: every language feature, the formatter's round trips, module
+* `test/` — 189 tests: every language feature, the formatter's round trips, module
   semantics, the CLI, the dev server and every example.
 
 The generated code is readable on purpose: `state count = 0` becomes

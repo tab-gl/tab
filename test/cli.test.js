@@ -61,6 +61,9 @@ test("tab init scaffolds a project that builds, formats and passes its tests", a
     const js = await readFile(path.join(project, "dist/app.js"), "utf8");
     assert.match(js, /\$require\("main\.tab"\)/);
 
+    const typed = await tab(["build", "src/main.tab", "--types", "--out", "dist-typed"], project);
+    assert.equal(typed.code, 0, typed.stderr);
+
     const fmt = await tab(["fmt", "--check", "src"], project);
     assert.equal(fmt.code, 0, fmt.stdout);
     assert.match(fmt.stdout, /already formatted/);

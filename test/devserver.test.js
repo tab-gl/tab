@@ -122,7 +122,10 @@ test("a hand-written index.html is pointed at the compiled entry", async () => {
     await withServer(project, "main.tab", async (server) => {
       const html = await fetch(server.url).then((response) => response.text());
       assert.match(html, /<title>Mine<\/title>/);
-      assert.match(html, /<script type="module" src="\/main\.js\?v=0"><\/script>/);
+      assert.match(html, /__tabDev = true/);
+      assert.match(html, /import\(entry \+ "&v=" \+ v\)/, "the hot reload client is injected");
+      assert.match(html, /"\/main\.js\?v=0"/, "the client boots the compiled entry");
+      assert.doesNotMatch(html, /src="\/main\.tab"/);
     }, { shell: false });
   } finally {
     await project.cleanup();
