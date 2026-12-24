@@ -13,7 +13,9 @@
 //      |
 //      = help: did you mean 'count'?
 
-const COLOR = process.env.NO_COLOR ? false : process.env.FORCE_COLOR ? true : null;
+// `typeof process` keeps this module usable in the browser bundle, where there
+// is no Node process object.
+const COLOR = typeof process === "undefined" ? null : process.env.NO_COLOR ? false : process.env.FORCE_COLOR ? true : null;
 
 export class TabError extends Error {
   constructor(message, details = {}) {
@@ -133,7 +135,7 @@ function paint(enabled, code, text) {
  * "only when attached to a terminal" so piped output stays clean.
  */
 export function formatError(error, source = null, options = {}) {
-  const color = options.color ?? Boolean(COLOR ?? process.stdout?.isTTY);
+  const color = options.color ?? Boolean(COLOR ?? (typeof process === "undefined" ? false : process.stdout?.isTTY));
   const kind = error.kind ?? "error";
   const head = paint(color, kind === "warning" ? "33;1" : "31;1", kind);
   const lines = [`${head}: ${error.message}`];
@@ -154,5 +156,5 @@ export function formatError(error, source = null, options = {}) {
 /** Render any thrown value, using the excerpt when the source is known. */
 export function report(value, source = null, options = {}) {
   if (isTabError(value)) return formatError(value, source, options);
-  return `${paint(Boolean(COLOR ?? process.stdout?.isTTY), "31;1", "error")}: ${value?.stack ?? value}`;
+  return `${paint(Boolean(COLOR ?? (typeof process === "undefined" ? false : process.stdout?.isTTY)), "31;1", "error")}: ${value?.stack ?? value}`;
 }

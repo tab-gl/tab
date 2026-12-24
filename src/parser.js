@@ -3,7 +3,9 @@
 // what a program means.
 import { Lexer, KEYWORDS, decodeString } from "./lexer.js";
 import { TabError, didYouMean } from "./diagnose.js";
-import { parseTemplate } from "./view.js";
+// Namespace import for the same reason as in view.js: parser and template
+// parser depend on each other, and only a live binding survives the cycle.
+import * as viewModule from "./view.js";
 
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "??="]);
 
@@ -190,7 +192,7 @@ export class Parser {
     const captured = this.lexer.readTemplate(token);
     this.current = this.lexer.next();
     this.pendingSeparator = false;
-    const template = parseTemplate(captured, this.filename);
+    const template = viewModule.parseTemplate(captured, this.filename);
     return { type: "View", template, line: token.line, column: token.column };
   }
 

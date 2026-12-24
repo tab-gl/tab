@@ -53,6 +53,10 @@ class FakeNode {
     return node;
   }
 
+  remove() {
+    if (this.parentNode) this.parentNode.removeChild(this);
+  }
+
   removeChild(node) {
     const index = this.childNodes.indexOf(node);
     if (index >= 0) this.childNodes.splice(index, 1);
@@ -108,6 +112,7 @@ class FakeNode {
   }
 
   querySelectorAll(selector) {
+    validateSelector(selector);
     const found = [];
     const selectors = String(selector).split(",").map((part) => part.trim()).filter(Boolean);
     const walk = (node) => {
@@ -316,6 +321,27 @@ function serialize(node) {
   return `<${tag}${attributes}>${node.childNodes.map((child) => serialize(child)).join("")}</${tag}>`;
 }
 
+/**
+ * Browsers throw on a selector they cannot parse. The subset here only checks
+ * the shapes that matter for tests ("#a[" and "div >" are invalid).
+ */
+function validateSelector(selector) {
+  for (const part of String(selector).split(",")) {
+    const text = part.trim();
+    let square = 0;
+    let paren = 0;
+    for (const char of text) {
+      if (char === "[") square += 1;
+      else if (char === "]") square -= 1;
+      else if (char === "(") paren += 1;
+      else if (char === ")") paren -= 1;
+    }
+    if (square !== 0 || paren !== 0 || /[>+~]\s*$/.test(text)) {
+      throw new Error(`'${String(selector)}' is not a valid selector`);
+    }
+  }
+}
+
 /** Descendant-aware selector match (`ul li`, `.body button`). */
 function matchesChain(element, selector) {
   const parts = selector.trim().split(/\s+/);
@@ -391,6 +417,16 @@ function parseHTML(html, document) {
         const [, name, double, single, bare] = attributeMatch;
         element.setAttribute(name, double ?? single ?? bare ?? "");
       }
+      // `<script>` content is raw text in a browser (that is how
+      // `<script type="text/tab">` can hold markup), so take it verbatim.
+      if (tag.toLowerCase() === "script") {
+        const rest = html.slice(pattern.lastIndex);
+        const end = rest.toLowerCase().indexOf("</script>");
+        element.textContent = end < 0 ? rest : rest.slice(0, end);
+        pattern.lastIndex += end < 0 ? rest.length : end + "</script>".length;
+        push(element);
+        continue;
+      }
       push(element);
       if (!selfClosing) stack.push({ node: element });
       continue;
@@ -415,6 +451,9 @@ class FakeDocument extends FakeNode {
     this.ownerDocument = this;
     this.nodeType = 9;
     this.activeElement = null;
+    this.readyState = "complete";
+    this.head = this.createElement("head");
+    this.appendChild(this.head);
     this.body = this.createElement("body");
     this.appendChild(this.body);
   }
@@ -485,6 +524,7 @@ export function installDom({ html = "", location: initialLocation = {} } = {}) {
   set("location", location);
   set("localStorage", fakeWindow.localStorage);
   set("Event", FakeEvent);
+  set("Tab", undefined);
 
   return {
     document,

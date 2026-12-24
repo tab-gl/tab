@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { RUNTIME_FILE, REPO_ROOT, compileSource, loadGraph, relativeId, toPosix } from "./compiler.js";
 import { TabError, formatError } from "./diagnose.js";
 import { runTypeCheck } from "./check.js";
-import { errorPageHTML, injectPage, pageHTML, renderPage } from "./ssr.js";
+import { errorPageHTML, injectPage, pageHTML, renderPage, uiStyleTag } from "./ssr.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -32,6 +32,11 @@ const MIME = {
 };
 
 const RUNTIME_URL = "/@tab/runtime.js";
+const RUNTIME_MODULES = new Map([
+  ["/@tab/runtime.js", RUNTIME_FILE],
+  ["/@tab/stdlib.js", path.join(REPO_ROOT, "runtime", "stdlib.js")],
+  ["/@tab/ui.js", path.join(REPO_ROOT, "runtime", "ui.js")],
+]);
 const STDLIB_URL = "/@tab/stdlib.js";
 
 const HMR_CLIENT = `
@@ -101,6 +106,7 @@ function shellHTML({ title, entryPath, version, css = null }) {
       :root { color-scheme: light dark; }
       body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     </style>
+    ${uiStyleTag()}
   </head>
   <body>
     <div id="app"></div>
@@ -197,9 +203,11 @@ export async function startDevServer(entry, options = {}) {
       return;
     }
 
-    if (pathname === "/@tab/runtime.js" || pathname === "/@tab/stdlib.js") {
-      const file = pathname.endsWith("stdlib.js") ? path.join(REPO_ROOT, "runtime", "stdlib.js") : RUNTIME_FILE;
-      const body = await readFile(file, "utf8");
+    // The runtime is a real module graph now (runtime.js → stdlib.js, ui.js),
+    // so every file it imports needs its own URL next to it.
+    const runtimeFile = RUNTIME_MODULES.get(pathname);
+    if (runtimeFile) {
+      const body = await readFile(runtimeFile, "utf8");
       response.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-cache" });
       response.end(body);
       return;
@@ -405,6 +413,12 @@ function rewriteHTML(html, { entryURL, version }) {
     : html.includes("</body>")
       ? html.replace("</body>", `    ${client}\n  </body>`)
       : `${html}\n${client}`;
-  if (withClient.includes("__tabDev = true")) return withClient;
-  return withClient.replace("<head>", `<head>\n    <script>globalThis.__tabDev = true;</script>`);
+  const dev = withClient.includes("__tabDev = true")
+    ? withClient
+    : withClient.replace("<head>", `<head>\n    <script>globalThis.__tabDev = true;</script>`);
+  // Hand-written pages get the UI tag stylesheet too; the runtime would add it
+  // on first render, but shipping it with the page avoids an unstyled flash.
+  if (/id="tab-ui-styles"/.test(dev)) return dev;
+  if (dev.includes("</head>")) return dev.replace("</head>", `    ${uiStyleTag()}\n  </head>`);
+  return `${uiStyleTag()}\n${dev}`;
 }

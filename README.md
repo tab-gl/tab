@@ -21,9 +21,11 @@ view {
 That is a whole app. `tab run main.tab` serves it; `tab build main.tab` produces a
 self-contained `dist/app.js` you can drop on any static host.
 
-Tab is deliberately small: one file format, one runtime, five commands. The language reads
-like English (`do`, `state`, `view`, `let`) and stays out of the way of the markup you were
-going to write anyway.
+Tab is deliberately small: one file format, one runtime, a handful of commands. The language
+reads like English (`do`, `state`, `view`, `let`) and stays out of the way of the markup you
+were going to write anyway. It also ships **32 official UI tags** (`<box>`, `<btn>`,
+`<card>`, `<table>`, …) so a screen needs less markup — and the whole toolchain can be
+loaded straight from a CDN with no build step at all.
 
 ---
 
@@ -48,6 +50,7 @@ node src/cli.js run examples/counter/main.tab
 | `tab run <entry.tab>` | Dev server with hot reload. State survives every edit. |
 | `tab serve <entry.tab>` | Server-rendered dev server: HTML per request, hydrated in the browser. |
 | `tab build <entry.tab>` | Bundles to `dist/app.js` + `dist/index.html` + a source map. |
+| `tab dist` | Builds the browser build `dist/tab.js` for `<script src>` / CDN use. |
 | `tab fmt [paths…]` | Formats `.tab` files. `--check` lists what would change. |
 | `tab test [paths…]` | Runs every `*.test.tab` file. |
 | `tab init [dir]` | Scaffolds a project that already runs, builds and passes its tests. |
@@ -344,6 +347,343 @@ built dist/
 modules. No loader, no import maps, no `type="module"` needed. Open `dist/index.html` from
 the filesystem and it works.
 
+
+## The UI tags
+
+Tab has 32 built-in tags. They are part of the language, not a library: the compiler
+recognises the names and emits the same runtime call everywhere, so a `.tab` file,
+`tab serve`, `tab build` and the browser build all render them identically. Each tag
+becomes a plain HTML element with a `tab-…` class you can style or override.
+
+The spellings are exact. There are no aliases — `img`, `pick`, `select` and `dialog`
+are not Tab tags — and plain HTML elements (`div`, `input`, `option`, `tr`, …) are still
+available whenever you need something the vocabulary does not cover.
+
+Event handlers use the normal Tab syntax, `on:click={…}`; the HTML spelling
+`onclick={…}` is accepted too and `tab fmt` rewrites it to the `on:` form.
+
+### Layout
+
+| Tag | What it is | Attributes | Children |
+| --- | --- | --- | --- |
+| `<box>` | Padded, bordered surface: the default container. | `class`, `id`, `style` | anything |
+| `<row>` | Children in a horizontal line. | `class`, `id` | anything |
+| `<col>` | Children in a vertical column. | `class`, `id` | anything |
+| `<stack>` | Vertical stack with a small gap between children. | `class` | anything |
+| `<card>` | Raised panel for one piece of content. | `class` | anything |
+| `<wrap>` | Centred, page-width wrapper with padding. | `class` | anything |
+| `<grid>` | Responsive grid. `cols` sets the column count, `gap` the spacing. | `cols`, `gap` | anything |
+
+### Text and content
+
+| Tag | What it is | Attributes | Children |
+| --- | --- | --- | --- |
+| `<text>` | A paragraph of body text. | `class` | text, `{expr}`, inline tags |
+| `<head>` | Heading. `level` 1–6 picks the size (default 2). | `level`, `id` | inline content |
+| `<sub>` | Secondary text: a subtitle or supporting line. | `class` | inline content |
+| `<label>` | Form label; `for` points at a control id. | `for` | text |
+| `<code>` | Block of monospaced code or preformatted output. | `class` | text |
+| `<note>` | Callout for hints and warnings; `tone` is `info`, `warn` or `error`. | `tone` | inline content |
+
+### Form and input
+
+| Tag | What it is | Attributes | Children |
+| --- | --- | --- | --- |
+| `<btn>` | Button. `type="submit"` inside a `<form>` submits it. | `type`, `disabled`, `on:` | text or inline tags |
+| `<field>` | Single-line text input; `type` selects the input type. | `type`, `value`, `placeholder`, `name`, `disabled`, `required`, `readonly`, `min`, `max`, `step`, `on:` | none |
+| `<picker>` | Dropdown. Children are `<option>` elements. | `value`, `name`, `disabled`, `multiple`, `on:` | `<option>` elements |
+| `<check>` | Checkbox with its text. | `checked`, `name`, `value`, `disabled`, `on:` | the label text |
+| `<toggle>` | Switch-style checkbox; same attributes as `<check>`. | `checked`, `name`, `disabled`, `on:` | the label text |
+| `<range>` | Slider; `min`, `max` and `step` bound the value. | `value`, `min`, `max`, `step`, `on:` | none |
+| `<form>` | Form container; `on:submit` receives the submit event. | `on:` | fields and buttons |
+
+### Collection and data
+
+| Tag | What it is | Attributes | Children |
+| --- | --- | --- | --- |
+| `<list>` | Unordered list. | `class` | `<item>` children or a `{for}` loop |
+| `<item>` | One entry in a list; `active` marks the current one. | `active` | anything |
+| `<table>` | Data table. Rows are `<tr>`, cells are `<cell>`. | `class` | `<tr>` rows |
+| `<cell>` | Table cell; `head` turns it into `<th>`. | `head`, `span` | inline content |
+
+### Media
+
+| Tag | What it is | Attributes | Children |
+| --- | --- | --- | --- |
+| `<pic>` | Image. `src` and `alt` behave as in HTML. | `src`, `alt`, `width`, `height` | none |
+| `<icon>` | Small inline glyph or emoji; `label` gives it an accessible name. | `label` | the glyph |
+| `<video>` | Video player; `controls` is on unless you set it to `false`. | `src`, `controls`, `autoplay`, `loop`, `muted`, `poster` | optional `<source>` |
+| `<avatar>` | Round profile image; `name` becomes the alt text, `size` the edge in pixels. | `src`, `name`, `alt`, `size` | none |
+
+### Navigation and interaction
+
+| Tag | What it is | Attributes | Children |
+| --- | --- | --- | --- |
+| `<link>` | Link; `href` may be a URL, a `#hash` or a route. | `href`, `target`, `download`, `on:` | text |
+| `<nav>` | Navigation bar holding `<link>` and `<tab>` children. | `class` | inline tags |
+| `<tab>` | Tab button; `active` marks the selected tab. | `active`, `disabled`, `on:` | text |
+| `<popup>` | Floating panel, shown while `open` is true (default true). | `open` | anything |
+
+A screen built from the vocabulary — no `div`s, no class names to remember:
+
+```tab
+state filter = "all"
+state search = ""
+
+view {
+  <wrap>
+    <stack>
+      <head level={1}>Inbox</head>
+      <row>
+        <field value={search} placeholder="Search mail" on:input={search = "ada"} />
+        <btn on:click={search = ""}>Clear</btn>
+      </row>
+      <nav>
+        <tab active={filter == "all"} on:click={filter = "all"}>All</tab>
+        <tab active={filter == "unread"} on:click={filter = "unread"}>Unread</tab>
+      </nav>
+      <list>
+        <item active>
+          <row>
+            <avatar src="/ada.png" name="Ada Lovelace" />
+            <text>Ada Lovelace</text>
+            <sub>2 minutes ago</sub>
+          </row>
+        </item>
+        <item>
+          <row>
+            <icon label="star">*</icon>
+            <text>Weekly report</text>
+          </row>
+        </item>
+      </list>
+      <grid cols={2}>
+        <card>
+          <head level={3}>Storage</head>
+          <range value={7} min={0} max={10} />
+        </card>
+        <card>
+          <head level={3}>Account</head>
+          <check checked>Email me</check>
+          <toggle>Beta features</toggle>
+        </card>
+      </grid>
+      <note tone="warn">Drafts are not sent until you press Send.</note>
+    </stack>
+  </wrap>
+}
+```
+
+Notes on behaviour:
+
+* A tag with `class="…"` adds to its own class, it does not replace it.
+* `<check>`, `<toggle>` and `<avatar>` are one tag but more than one element: a checkbox is
+  a `<label>` around an `<input>` and a `<span>`, an avatar is an `<img>` with a fixed size.
+  Handlers on `<check>` go on the input, so `on:change` behaves as you expect.
+* `<popup>` is positioned by CSS; give its parent `position: relative` if you want it
+  anchored to a button. `open={shown}` toggles it without removing it from the DOM.
+* The styles live in `Tab.ui.css` — one stylesheet, `id="tab-ui-styles"`, added to the page
+  automatically. Override the `tab-…` classes to change the look; nothing is inlined per
+  element except `<grid>`'s CSS variables.
+
+
+## Use Tab directly from a CDN
+
+`tab build` turns *one project* into a bundle. `tab dist` builds something else: the
+browser build — a single file that contains the **real compiler, runtime, standard library
+and all 32 UI tags**, so a page can compile and run Tab with no build step of its own.
+
+```sh
+$ tab dist
+[1/4] compiling the browser entry
+[2/4] bundling 9 modules (compiler, runtime, stdlib, UI tags)
+[3/4] writing dist/tab.js
+[4/4] verifying the written file
+built dist/tab.js
+  9 modules: compiler, runtime, stdlib, UI tags
+  184.8 kB raw · 40.8 kB gzip · built in 41 ms
+```
+
+The sizes above are measured from the file that was written, so they match what your
+server sends. The output is deterministic: the same sources produce the same bytes, and
+the file starts with a version banner instead of a timestamp.
+
+**Tab is a programming language, not a React wrapper.** The bundle contains no framework
+and no dependencies; `dist/tab.js` is the compiler you already run from the CLI, compiled
+for a browser. Nothing is fetched at runtime, and Node is only needed on the machine that
+runs `tab dist`.
+
+### 1. Add one script tag
+
+Version-pinned URLs (the file is published with the npm package, so pin the version you
+tested with):
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/tab-language@0.3.0/dist/tab.js"></script>
+<script src="https://unpkg.com/tab-language@0.3.0/dist/tab.js"></script>
+```
+
+`npm install tab-language` and serve `node_modules/tab-language/dist/tab.js` yourself if you
+would rather not use a third party. `dist/` is not committed to the repository on purpose —
+`tab dist` (or `npm run build:cdn`) regenerates it, and `npm publish` builds it for you.
+
+### 2. Write Tab in the page
+
+A complete page — copy it into a file and open it:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tab from a CDN</title>
+    <script src="https://cdn.jsdelivr.net/npm/tab-language@0.3.0/dist/tab.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <script type="text/tab">
+      state count = 0
+
+      view {
+        <wrap>
+          <card>
+            <head level={1}>Hello from Tab</head>
+            <text>You clicked {count} times.</text>
+            <btn on:click={count = count + 1}>Click me</btn>
+          </card>
+        </wrap>
+      }
+    </script>
+  </body>
+</html>
+```
+
+Nothing else is needed: no `type="module"`, no import map, no config file.
+
+### 3. How a page is discovered and mounted
+
+On load — and after `DOMContentLoaded` if the bundle arrived while the document was still
+parsing — Tab finds every `<script type="text/tab">` **in document order** and mounts each
+one independently:
+
+* A script with `data-mount="#selector"` mounts into that element. The selector is
+  validated, and a selector that matches nothing is an error rather than a silent no-op.
+* Otherwise the nearest `#app` around the script is used; failing that, the first `#app`
+  in the document.
+* If the page has no `#app` at all, the program gets its own container inserted directly
+  after its script tag. Nothing else on the page is created over or overwritten — a mount
+  never clears the element it is given, it appends its own `.tab-root` container.
+* Each `<script>` runs once. Loading the bundle twice, or calling `Tab.init()` again, will
+  not mount a script a second time; `Tab.init()` does pick up markup added later.
+
+```html
+<div id="widgets"></div>
+
+<script type="text/tab" data-mount="#widgets">
+  view { <note>A second, independent program.</note> }
+</script>
+
+<script type="text/tab">
+  view { <text>This one uses #app.</text> }
+</script>
+```
+
+`defer` and `async` both work. With `async`, the bundle may run before or after the inline
+scripts exist; the `DOMContentLoaded` fallback covers the case where it runs early.
+
+### 4. `window.Tab`
+
+The bundle adds exactly one global.
+
+| Member | What it does |
+| --- | --- |
+| `Tab.compile(source, options?)` | Compiles Tab source and returns `{ code, ast, imports, exports, components, source, filename }`. No DOM, no state, no side effects. Throws a `TabError` with `filename`, `line`, `column`, `length` and `help`. `options.filename` names the program in errors, `options.mount` sets the selector the compiled code will mount into. |
+| `Tab.mount(target, source, options?)` | Compiles and mounts one instance. `target` is an element or a selector. Returns a handle — see below. |
+| `Tab.init()` | Mounts every not-yet-mounted script and returns the handles it created. This is what runs automatically. |
+| `Tab.formatError(error)` | Renders an error as the same block the CLI prints, with a caret under the offending line. |
+| `Tab.ui.tags` | The 32 tag names. |
+| `Tab.ui.css` | The UI tag stylesheet as a string. |
+| `Tab.version` | The version in the bundle's banner. |
+
+`Tab.mount` returns a handle:
+
+```js
+const handle = Tab.mount("#panel", `
+  state n = 0
+  view { <btn on:click={n = n + 1}>{n}</btn> }
+`);
+
+handle.id;        // "tab-app-1"
+handle.el;        // the element you passed in
+handle.root;      // the container Tab created inside it
+handle.disposed;  // false
+handle.dispose(); // runs onCleanup hooks, detaches from the runtime, removes the container
+```
+
+Disposing twice is safe (the second call returns `false`), and one instance never touches
+another: state, event listeners and cleanup hooks belong to their own app.
+
+```html
+<script>
+  // A program built at runtime, e.g. from a fetch() response.
+  const handle = Tab.mount(document.querySelector("#panel"), sourceFromServer);
+  window.addEventListener("beforeunload", () => handle.dispose());
+</script>
+```
+
+### 5. Errors
+
+A program that fails to compile — or throws on its first render — never takes the page
+with it. Each script reports its own failure, in the console and in a `.tab-error` block
+placed where that program would have rendered, and the remaining scripts mount normally.
+
+```
+error: Unclosed tag <box>
+  --> inline-2.tab:3:3
+    |
+  3 |   <box>
+    |   ^
+    |
+  = help: close the tag with </box>
+```
+
+Use `data-name="inbox.tab"` (or an `id`) on a script tag to name it in error messages
+instead of `inline-1.tab`.
+
+### 6. Things to know
+
+* **Content Security Policy.** Inline programs are compiled and then run with `new Function`,
+  so the page needs `unsafe-eval` (or a nonce-based `unsafe-eval` equivalent) for
+  `script-src`. If your CSP forbids that, compile ahead of time with `tab build` instead.
+* **Inline programs cannot `import`.** Everything a page needs has to be in the script, or
+  in a project you bundle with `tab build`. Importing from an inline program is a clear
+  error, not a silent failure.
+* **Write `</script>` never inside a program.** Browsers end the script tag at that
+  sequence; escape it as `<\/script>` in a string, as in HTML.
+* **Dynamic values are escaped.** `{text}` inserts text nodes and attributes are set with
+  the DOM, so data from `fetch` or `localStorage` cannot inject markup. Use `raw()` only
+  for markup you produced yourself.
+* **Pin the version.** The bundle is the compiler: upgrading it changes error messages and
+  generated code, so pin the exact version in the URL and test before bumping.
+* **Caching.** Serve `dist/tab.js` with a long `max-age` and a version in the path or query
+  (`?v=0.3.0`); it never changes between releases.
+* **Which is which.** `tab build` bundles *your project* (`dist/app.js`), `tab dist` builds
+  *the toolchain* (`dist/tab.js`). The two are independent and can be used together.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Nothing renders and the console is quiet | The script tag is missing `type="text/tab"`, or the bundle was never loaded (check the network tab for `tab.js`). |
+| `Uncaught SyntaxError: Unexpected token '<'` | The server returned an HTML 404 page for `tab.js`; fix the URL. |
+| `Tab is not defined` | The bundle is loaded after the code that uses it, or it failed to load. Put the `<script src>` first. |
+| `data-mount="#x" matched no element` | The element does not exist yet or the selector is wrong. The script must come after the element, or use `DOMContentLoaded`. |
+| `EvalError` / CSP console error | The page's CSP forbids `new Function`; allow `unsafe-eval` for this bundle or use `tab build`. |
+| Program renders twice | Two copies of the bundle on the page. Keep one; extra copies never mount a script twice, but they do waste bandwidth. |
+| Tag renders but is unstyled | The page's CSS is overriding the `tab-…` classes, or `Tab.ui.css` was removed. |
+
 ---
 
 ## How it works
@@ -364,8 +704,8 @@ plain JavaScript
   No dependencies.
 * `src/` — the toolchain: lexer, parser, template parser, type checker, code generator,
   formatter, bundler and dev server.
-* `test/` — 189 tests: every language feature, the formatter's round trips, module
-  semantics, the CLI, the dev server and every example.
+* `test/` — 249 tests: every language feature, the UI tags, the browser build, the
+  formatter's round trips, module semantics, the CLI, the dev server and every example.
 
 The generated code is readable on purpose: `state count = 0` becomes
 `const $s0 = $tab.state(0, "main.tab#count")` and `{count}` becomes `$s0.get()`.

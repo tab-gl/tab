@@ -87,8 +87,10 @@ export class Lexer {
         continue;
       }
       if (char === '"' || char === "'" || char === "`") {
-        // A quote after a word is an apostrophe in the text ("It's", "don't").
-        if (this.startsString(inTag)) {
+        // A quote after a word is an apostrophe in the text ("It's", "don't"),
+        // and a quote with no partner on its line is punctuation too — as in
+        // `<text>said "{name}"</text>`, where the closing quote follows a `}`.
+        if (this.startsString(inTag) && this.hasClosingQuote(char)) {
           quote = char;
           this.advance();
           continue;
@@ -141,6 +143,22 @@ export class Lexer {
    * apostrophe in some text. Inside a tag every quote is an attribute value;
    * elsewhere a quote glued to a word (`It's`) is punctuation.
    */
+  /** True when the quote at the cursor is closed before the line ends. */
+  hasClosingQuote(quote) {
+    let index = this.offset + 1;
+    while (index < this.source.length) {
+      const char = this.source[index];
+      if (char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char === quote) return true;
+      if (char === "\n" && quote !== "`") return false;
+      index += 1;
+    }
+    return false;
+  }
+
   startsString(inTag) {
     if (inTag) return true;
     let index = this.offset - 1;

@@ -10,6 +10,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO_ROOT, compileSource, loadGraph, relativeId, toPosix } from "./compiler.js";
 import { TabError, formatError } from "./diagnose.js";
+import { uiCSS } from "../runtime/ui.js";
 
 export const SERVER_RUNTIME = path.join(REPO_ROOT, "runtime", "server.js");
 
@@ -113,6 +114,15 @@ export function safeJson(value) {
  * Build the served page: the app markup is already in `#app`, the collected
  * state rides along, and the client module boots with `hydrate`.
  */
+/**
+ * The UI tag stylesheet, inline. Server-rendered HTML and the dev server ship
+ * it with the page so the first paint is already styled; the browser runtime
+ * looks for this id and does not add a second copy.
+ */
+export function uiStyleTag() {
+  return `<style id="tab-ui-styles">\n${uiCSS()}</style>`;
+}
+
 export function pageHTML({ title, html, state, client, css = null, lang = "en" }) {
   return `<!doctype html>
 <html lang="${lang}">
@@ -126,6 +136,7 @@ export function pageHTML({ title, html, state, client, css = null, lang = "en" }
       :root { color-scheme: light dark; }
       body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     </style>
+    ${uiStyleTag()}
   </head>
   <body>
     <div id="app">${html}</div>

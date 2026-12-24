@@ -10,14 +10,41 @@
 // Every node carries a real file position, so errors inside markup point at
 // the original `.tab` line and column.
 import { TabError } from "./diagnose.js";
-import { Parser } from "./parser.js";
+// A namespace import, not `{ Parser }`: the parser and this template parser
+// import each other, and a live namespace binding is what makes that cycle
+// work (also when both are bundled into one file).
+import * as parserModule from "./parser.js";
+import { UI_VOID_TAGS } from "../runtime/ui.js";
 
 const TAG_START = /[A-Za-z]/;
 const TAG_NAME = /[A-Za-z][A-Za-z0-9._:-]*/;
 const ATTRIBUTE_NAME = /[A-Za-z_:@$][A-Za-z0-9_:@$.-]*/;
 
 // Tags that never have children, so `<input>` and `<br>` can stay unclosed.
-const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+// HTML void elements plus the UI tags that render one (`<field>`, `<pic>`, …),
+// so `<field value={name}>` never asks for a closing tag.
+const VOID_TAGS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+  "param", "source", "track", "wbr",
+  ...UI_VOID_TAGS,
+]);
+
+// Events are written `on:click={save}`. The HTML spelling `onclick={save}` and
+// `@click` are accepted for the same DOM events; `tab fmt` writes the `on:` form.
+const DOM_EVENTS = new Set([
+  "blur", "change", "click", "contextmenu", "dblclick", "dragstart", "drop",
+  "ended", "error", "focus", "input", "keydown", "keypress", "keyup", "load",
+  "mousedown", "mouseenter", "mouseleave", "mousemove", "mouseup", "pause",
+  "play", "pointerdown", "pointerup", "reset", "resize", "scroll", "select",
+  "submit", "timeupdate", "touchend", "touchstart", "wheel",
+]);
+
+function eventAttributeName(name) {
+  if (name.startsWith("on:")) return name.slice(3);
+  if (name.startsWith("@")) return name.slice(1);
+  if (name.startsWith("on") && DOM_EVENTS.has(name.slice(2))) return name.slice(2);
+  return null;
+}
 
 export function parseTemplate(captured, filename) {
   const parser = new TemplateParser(captured, filename);
@@ -245,14 +272,14 @@ class TemplateParser {
         value = this.parseAttributeValue(name, attributeStart);
       }
       const attributePosition = this.position(attributeStart);
-      if (name.startsWith("on:") || name.startsWith("@")) {
-        const event = name.startsWith("on:") ? name.slice(3) : name.slice(1);
+      const eventName = eventAttributeName(name);
+      if (eventName) {
         if (!value || value.kind !== "expr") {
-          throw this.error(`Event '${name}' needs a handler, as in on:${event}={save}`, attributeStart, {
+          throw this.error(`Event '${name}' needs a handler, as in on:${eventName}={save}`, attributeStart, {
             help: "wrap the handler in braces: {name} or {do() { ... }}",
           });
         }
-        events.push({ name: event, handler: value.node, line: attributePosition.line, column: attributePosition.column });
+        events.push({ name: eventName, handler: value.node, line: attributePosition.line, column: attributePosition.column });
         continue;
       }
       attributes.push({ name, value: value ?? { kind: "none" }, line: attributePosition.line, column: attributePosition.column });
@@ -319,7 +346,7 @@ class TemplateParser {
       this.offset = close + 1;
       const position = this.position(expressionStart);
       if (!source.trim()) throw this.error(`Attribute '${name}' has an empty expression`, expressionStart);
-      const node = Parser.expression(source, this.filename, position.line, position.column);
+      const node = parserModule.Parser.expression(source, this.filename, position.line, position.column);
       return { kind: "expr", node, line: position.line, column: position.column };
     }
     const match = /[^\s>]+/.exec(this.text.slice(this.offset));
@@ -376,7 +403,7 @@ class TemplateParser {
     const source = this.text.slice(expressionStart, close);
     if (!source.trim()) throw this.error("Empty '{}' in the view", start, { help: "put an expression inside the braces" });
     const position = this.position(expressionStart);
-    const node = Parser.expression(source, this.filename, position.line, position.column);
+    const node = parserModule.Parser.expression(source, this.filename, position.line, position.column);
     this.offset = close + 1;
     return { type: "Expr", node, line: position.line, column: position.column, length: Math.max(1, close - expressionStart) };
   }
@@ -414,7 +441,7 @@ class TemplateParser {
       const closeParen = parenthesized ? this.findClosingParen(testStart) : this.findTemplateBraceOpen(testStart);
       const testSource = this.text.slice(testStart, closeParen);
       const testPosition = this.position(testStart);
-      const test = Parser.expression(testSource, this.filename, testPosition.line, testPosition.column);
+      const test = parserModule.Parser.expression(testSource, this.filename, testPosition.line, testPosition.column);
       this.offset = closeParen + (parenthesized ? 1 : 0);
       this.skipWhitespace();
       if (this.current !== "{") throw this.error("Expected '{' to open the 'if' body");
@@ -512,7 +539,7 @@ class TemplateParser {
     }
     const iterableOffset = this.offset + header.indexOf(iterableSource, header.indexOf("of") + 2);
     const iterablePosition = this.position(iterableOffset + (header.slice(header.indexOf("of") + 2).match(/^\s*/)?.[0].length ?? 0));
-    const iterable = Parser.expression(iterableSource, this.filename, iterablePosition.line, iterablePosition.column);
+    const iterable = parserModule.Parser.expression(iterableSource, this.filename, iterablePosition.line, iterablePosition.column);
     this.offset = closeParen + 1;
     this.skipWhitespace();
     let key = null;
@@ -527,7 +554,7 @@ class TemplateParser {
       const keyStart = this.offset;
       const keyEnd = this.findClosingBrace(keyStart, start);
       const keyPosition = this.position(keyStart);
-      key = Parser.expression(this.text.slice(keyStart, keyEnd), this.filename, keyPosition.line, keyPosition.column);
+      key = parserModule.Parser.expression(this.text.slice(keyStart, keyEnd), this.filename, keyPosition.line, keyPosition.column);
       this.offset = keyEnd + 1;
       this.skipWhitespace();
     }

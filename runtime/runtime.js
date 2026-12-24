@@ -6,8 +6,10 @@
 // component tree into virtual nodes and the patcher updates the existing DOM in
 // place, which keeps focus, carets and scroll positions stable.
 import { toArray, escapeHTML } from "./stdlib.js";
+import { isUITag, resolveUITag, uiCSS } from "./ui.js";
 
 export * from "./stdlib.js";
+export { UI_TAGS, UI_TAG_NAMES, uiCSS } from "./ui.js";
 
 const TEXT = "text";
 const ELEMENT = "el";
@@ -198,6 +200,38 @@ export function cnode(component, props = {}, children = []) {
     throw new Error(`<${component?.name ?? "?"} /> is not a component (it is ${label}); declare it as \`do Name(props) { view { ... } }\``);
   }
   return { type: COMPONENT, def: component, props: props ?? {}, children: normalize(children), key: props?.key ?? null };
+}
+
+const styledDocuments = new WeakSet();
+
+/**
+ * Put the UI tag stylesheet into the page once per document. Server renders
+ * include it inline, so the browser path normally finds it already there.
+ */
+export function ensureUIStyles() {
+  if (typeof document === "undefined" || !document || styledDocuments.has(document)) return false;
+  styledDocuments.add(document);
+  if (typeof document.getElementById === "function" && document.getElementById(STYLE_ID)) return false;
+  const head = document.head ?? document.querySelector?.("head") ?? document.body;
+  if (!head || typeof document.createElement !== "function") return false;
+  const style = document.createElement("style");
+  style.setAttribute("id", STYLE_ID);
+  style.textContent = uiCSS();
+  head.appendChild(style);
+  return true;
+}
+
+const STYLE_ID = "tab-ui-styles";
+
+/**
+ * An official Tab UI tag (`<box>`, `<btn>`, …). The compiler emits this for
+ * every name in runtime/ui.js, which keeps one render path for Node, the dev
+ * server and the browser bundle.
+ */
+export function ui(name, props = {}, children = []) {
+  if (!isUITag(name)) throw new Error(`Unknown Tab UI tag <${name}>`);
+  ensureUIStyles();
+  return resolveUITag(name, props, children, (tag, tagProps, kids) => el(tag, tagProps, kids));
 }
 
 export function raw(value) {

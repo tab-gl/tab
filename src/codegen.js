@@ -3,6 +3,7 @@
 // records a source map along the way.
 import { parse } from "./parser.js";
 import { TabError, withSuggestion } from "./diagnose.js";
+import { isUITag } from "../runtime/ui.js";
 
 // Names the runtime provides. Codegen rewrites them to `$tab.<name>` so user
 // code never has to import a helper.
@@ -707,7 +708,7 @@ class Compiler {
       props.push(`${JSON.stringify(attribute.name)}: ${this.attributeValue(attribute)}`);
     }
     if (node.events.length) {
-      const handlers = node.events.map((event) => `${JSON.stringify(event.name)}: ${this.expression(event.handler)}`);
+      const handlers = node.events.map((event) => `${JSON.stringify(event.name)}: ${this.handler(event.handler)}`);
       props.push(`"on": { ${handlers.join(", ")} }`);
     }
     if (key !== null) props.push(`"key": ${key}`);
@@ -717,7 +718,22 @@ class Compiler {
       const name = this.resolveComponent(node);
       return `${this.runtime("cnode")}(${name}, ${propsSource}, ${children})`;
     }
-    return `${this.runtime("el")}(${JSON.stringify(node.tag)}, ${propsSource}, ${children})`;
+    // Official UI tags go through `$tab.ui`, which maps the name to markup in
+    // runtime/ui.js. Plain HTML elements still use `$tab.el`.
+    const factory = isUITag(node.tag) ? "ui" : "el";
+    return `${this.runtime(factory)}(${JSON.stringify(node.tag)}, ${propsSource}, ${children})`;
+  }
+
+  /**
+   * An event handler is either already callable (`{save}`, `{store.add}`) or an
+   * inline statement such as `{count = count + 1}` or `{save()}`. The latter
+   * becomes a function that runs it when the event fires.
+   */
+  handler(node) {
+    if (node.type === "FunctionExpression" || node.type === "Identifier" || node.type === "Member") {
+      return this.expression(node);
+    }
+    return `function () { ${this.expression(node)} }`;
   }
 
   attributeValue(attribute) {

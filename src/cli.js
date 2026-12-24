@@ -9,10 +9,11 @@ import { startDevServer } from "./dev.js";
 import { format } from "./formatter.js";
 import { findTestFiles, runTestFiles, formatResults } from "./testrunner.js";
 import { scaffold } from "./init.js";
+import { buildDist, formatBytes as formatSize, DEFAULT_OUT } from "./dist.js";
 import { runTypeCheck, formatProblems } from "./check.js";
 import { TabError, formatError } from "./diagnose.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const USAGE = `Tab ${VERSION} — a small language for building apps, compiled to plain JavaScript.
 
@@ -20,6 +21,7 @@ Usage:
   tab run <entry.tab> [--port 3000] [--host 0.0.0.0] [--types] [--ssr]
   tab serve [entry.tab] [--port 3000]      server rendering, no build step
   tab build <entry.tab> [--out <dir>] [--types] [--title "My app"]
+  tab dist [--out <file>]                  the browser build: dist/tab.js
   tab fmt [files or dirs...] [--check]
   tab test [files or dirs...] [--types] [--verbose]
   tab init [directory] [--force]
@@ -29,6 +31,7 @@ Examples:
   tab init my-app && cd my-app && tab run src/main.tab
   tab serve src/main.tab          # HTML on every request, hydrated in the browser
   tab build src/main.tab          # writes dist/app.js and dist/index.html
+  tab dist                        # writes dist/tab.js for use from a CDN
   tab fmt src                     # format every .tab file under src
   tab test                        # run all *.test.tab files
 
@@ -186,6 +189,19 @@ async function commandBuild(args) {
   console.log(`  ${paint("2", `${result.modules.length} modules, ${size} kB, source map included`)}`);
 }
 
+async function commandDist(args) {
+  const outFlag = args.flags.out ?? args.flags.output;
+  const outFile = path.resolve(typeof outFlag === "string" ? outFlag : DEFAULT_OUT);
+  const result = await buildDist({
+    outFile,
+    onStep: (message, index) => console.log(`${paint("36;1", `[${index}/4]`)} ${message}`),
+  });
+  console.log(`${paint("32;1", "built")} ${display(result.outFile)}`);
+  console.log(`  ${paint("2", `${result.modules.length} modules: compiler, runtime, stdlib, UI tags`)}`);
+  console.log(`  ${paint("2", `${formatSize(result.raw)} raw · ${formatSize(result.gzip)} gzip · built in ${result.durationMs} ms`)}`);
+  console.log(`  ${paint("2", "use it with <script src=\"/tab.js\"></script>")}`);
+}
+
 function defaultOutDir(entry) {
   const folder = path.dirname(entry);
   // `src/main.tab` builds into `<project>/dist`; anything else builds next to
@@ -315,6 +331,7 @@ async function main() {
     dev: commandRun,
     serve: commandServe,
     build: commandBuild,
+    dist: commandDist,
     fmt: commandFmt,
     format: commandFmt,
     test: commandTest,

@@ -61,6 +61,12 @@ view { <main><Counter /></main> }`,
       const stdlib = await fetch(`${server.url}@tab/stdlib.js`).then((response) => response.text());
       assert.match(stdlib, /export function push/);
 
+      // The runtime imports the UI tag table, so it needs its own URL too.
+      assert.match(runtime, /from "\.\/ui\.js"/);
+      const ui = await fetch(`${server.url}@tab/ui.js`);
+      assert.equal(ui.status, 200);
+      assert.match(await ui.text(), /export const UI_TAGS/);
+
       const counter = await fetch(`${server.url}counter.js?v=0`).then((response) => response.text());
       assert.match(counter, /\$tab\.component\("Counter"/);
     });

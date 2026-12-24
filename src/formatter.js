@@ -6,10 +6,15 @@
 // here returns *relative* lines (no leading indentation); nesting adds one
 // indent, which keeps the output stable and idempotent.
 import { parse } from "./parser.js";
+import { UI_VOID_TAGS } from "../runtime/ui.js";
 
 const INDENT = "  ";
 const WIDTH = 92;
-const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const VOID_TAGS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+  "param", "source", "track", "wbr",
+  ...UI_VOID_TAGS,
+]);
 
 // Comment cursor shared by the statement printers during one `format()` call.
 let pendingComments = [];

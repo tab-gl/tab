@@ -1,6 +1,6 @@
 {
   "name": "tab-language",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tab: a small language for building apps, compiled to plain JavaScript",
   "type": "module",
   "bin": {
@@ -9,13 +9,16 @@
   "files": [
     "src",
     "runtime",
+    "dist",
     "README.md"
   ],
   "scripts": {
     "test": "node --test",
     "dev": "node src/cli.js run examples/counter/main.tab",
     "build:examples": "node src/cli.js build examples/counter/main.tab --out examples/counter/dist",
-    "fmt": "node src/cli.js fmt src runtime test examples"
+    "build:cdn": "node src/cli.js dist",
+    "fmt": "node src/cli.js fmt src runtime test examples",
+    "prepublishOnly": "node src/cli.js dist"
   },
   "keywords": [
     "language",

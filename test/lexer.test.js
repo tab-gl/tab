@@ -80,6 +80,18 @@ test("an apostrophe in markup text is not a string", () => {
   assert.equal(template.raw.trim(), "<p>It's a test</p>");
 });
 
+test("quotes around a mustache stay text, not an unclosed string", () => {
+  const lexer = new Lexer('view { <text>said "{name}"</text> }');
+  const template = lexer.readTemplate(lexer.next());
+  assert.equal(template.raw.trim(), '<text>said "{name}"</text>');
+});
+
+test("an attribute string still ends at its closing quote", () => {
+  const lexer = new Lexer('view { <field placeholder="a {b}" /> }');
+  const template = lexer.readTemplate(lexer.next());
+  assert.equal(template.raw.trim(), '<field placeholder="a {b}" />');
+});
+
 test("markup text keeps URLs and angle brackets", () => {
   const lexer = new Lexer("view { <p>See https://example.com for a < b</p> }");
   const template = lexer.readTemplate(lexer.next());

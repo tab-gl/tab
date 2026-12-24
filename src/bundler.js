@@ -10,8 +10,10 @@ import { SourceMapBuilder } from "./sourcemap.js";
 import { TabError } from "./diagnose.js";
 
 const STDLIB_FILE = path.join(REPO_ROOT, "runtime", "stdlib.js");
+const UI_FILE = path.join(REPO_ROOT, "runtime", "ui.js");
 const RUNTIME_ID = "tab:runtime";
 const STDLIB_ID = "tab:stdlib";
+const UI_ID = "tab:ui";
 
 /**
  * Convert a small, predictable subset of ESM (the subset our runtime uses)
@@ -63,7 +65,8 @@ export function transformModule(source, { resolve, filename = "<js>" }) {
         .map(({ local, exported }) => `Object.defineProperty($exports, ${JSON.stringify(exported)}, { get: function () { return $re.${local}; }, enumerable: true });`)
         .join("\n")}`;
     }
-    for (const { local } of entries) exportNames.push(local);
+    // The getters below are the whole export: do not also queue these names
+    // for the `exportNames` pass, or the property would be defined twice.
     return entries
       .map(({ local, exported }) => `Object.defineProperty($exports, ${JSON.stringify(exported)}, { get: function () { return ${local}; }, enumerable: true });`)
       .join("\n");
@@ -127,6 +130,7 @@ export async function bundle(entry, options = {}) {
     const absolute = path.resolve(path.dirname(fromFile), specifier);
     if (absolute === RUNTIME_FILE) return RUNTIME_ID;
     if (absolute === STDLIB_FILE) return STDLIB_ID;
+    if (absolute === UI_FILE) return UI_ID;
     const tab = absolute.replace(/\.js$/, ".tab");
     if (byId.has(tab)) return byId.get(tab);
     if (byId.has(absolute)) return byId.get(absolute);
@@ -153,6 +157,13 @@ export async function bundle(entry, options = {}) {
     mappings: [],
     source: runtimeSource,
   };
+  const uiSource = await readFile(UI_FILE, "utf8");
+  const uiModule = {
+    id: UI_ID,
+    code: transformModule(uiSource, { resolve: resolveFor(UI_FILE), filename: "runtime/ui.js" }),
+    mappings: [],
+    source: uiSource,
+  };
   const stdlibModule = {
     id: STDLIB_ID,
     code: transformModule(stdlibSource, { resolve: resolveFor(STDLIB_FILE), filename: "runtime/stdlib.js" }),
@@ -160,7 +171,7 @@ export async function bundle(entry, options = {}) {
     source: stdlibSource,
   };
 
-  const order = [...modules, stdlibModule, runtimeModule];
+  const order = [...modules, stdlibModule, uiModule, runtimeModule];
   const lines = [];
   const push = (text) => {
     for (const line of text.split("\n")) lines.push(line);
