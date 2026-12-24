@@ -9,9 +9,11 @@ import http from "node:http";
 import path from "node:path";
 import { watch } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { RUNTIME_FILE, REPO_ROOT, compileSource, loadGraph, relativeId, toPosix } from "./compiler.js";
 import { TabError, formatError } from "./diagnose.js";
 import { runTypeCheck } from "./check.js";
+import { errorPageHTML, injectPage, pageHTML, renderPage } from "./ssr.js";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -121,6 +123,7 @@ export async function startDevServer(entry, options = {}) {
   const port = options.port ?? 3000;
   const host = options.host ?? "0.0.0.0";
   const typecheck = Boolean(options.types);
+  const ssr = Boolean(options.ssr);
   const clients = new Set();
   let version = 0;
   let lastError = null;
@@ -156,6 +159,27 @@ export async function startDevServer(entry, options = {}) {
     return { graph, problems };
   };
 
+  const sendSSRPage = async (response, { title, css }) => {
+    try {
+      const page = await renderPage(entryPath, { root });
+      const client = clientModule(entryURL, version);
+      const projectIndex = path.join(root, "index.html");
+      const hasIndex = !options.shell && (await stat(projectIndex).then((info) => info.isFile(), () => false));
+      // A hand-written index.html keeps its own markup, styles and head.
+      const injected = hasIndex
+        ? injectPage(rewriteHTML(await readFile(projectIndex, "utf8"), { entryURL, version }), {
+            appHtml: page.html,
+            state: page.state,
+          })
+        : null;
+      const rendered = injected ?? pageHTML({ title, html: page.html, state: page.state, css, client });
+      response.writeHead(200, { "Content-Type": MIME[".html"], "Cache-Control": "no-cache" });
+      response.end(rendered);
+    } catch (error) {
+      sendErrorPage(response, error, { root, entryPath });
+    }
+  };
+
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host ?? "localhost"}`);
     const pathname = decodeURIComponent(url.pathname);
@@ -182,6 +206,13 @@ export async function startDevServer(entry, options = {}) {
     }
 
     if (pathname === "/" || pathname === "/index.html") {
+      const title = options.title ?? path.basename(root) ?? "Tab app";
+      const hasCss = await stat(path.join(root, "styles.css")).then((info) => info.isFile(), () => false);
+      const css = hasCss ? `/styles.css?v=${version}` : null;
+      if (ssr) {
+        await sendSSRPage(response, { title, css });
+        return;
+      }
       // Prefer a hand-written index.html in the project, else the dev shell.
       const projectIndex = path.join(root, "index.html");
       const hasIndex = await stat(projectIndex).then((info) => info.isFile(), () => false);
@@ -191,16 +222,8 @@ export async function startDevServer(entry, options = {}) {
         response.end(rewriteHTML(body, { entryURL, version }));
         return;
       }
-      const hasCss = await stat(path.join(root, "styles.css")).then((info) => info.isFile(), () => false);
       response.writeHead(200, { "Content-Type": MIME[".html"], "Cache-Control": "no-cache" });
-      response.end(
-        shellHTML({
-          title: options.title ?? path.basename(root) ?? "Tab app",
-          entryPath: entryURL,
-          version,
-          css: hasCss ? `/styles.css?v=${version}` : null,
-        }),
-      );
+      response.end(shellHTML({ title, entryPath: entryURL, version, css }));
       return;
     }
 
@@ -217,7 +240,7 @@ export async function startDevServer(entry, options = {}) {
             const problems = runTypeCheck(source, { filename: relativeId(root, tabFile) });
             if (problems.length) throw problems[0];
           }
-          const result = compileSource(source, { filename: tabFile, root, runtimePath: RUNTIME_URL, format: "esm" });
+          const result = compileSource(source, { filename: tabFile, root, runtimePath: RUNTIME_URL, format: "esm", ssr });
           const guard = url.searchParams.get("v") ?? String(version);
           const body = rewriteImports(result.code, guard);
           response.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-cache" });
@@ -252,6 +275,17 @@ export async function startDevServer(entry, options = {}) {
       const type = MIME[path.extname(candidate).toLowerCase()] ?? "application/octet-stream";
       response.writeHead(200, { "Content-Type": type, "Cache-Control": candidate.endsWith(".js") ? "no-cache" : "public, max-age=60" });
       response.end(await readFile(candidate));
+      return;
+    }
+
+    // Server rendering answers any page-shaped URL with the app, which is what
+    // a client-side route needs on a hard refresh.
+    if (ssr && request.method === "GET" && !path.extname(pathname)) {
+      const hasCss = await stat(path.join(root, "styles.css")).then((info) => info.isFile(), () => false);
+      await sendSSRPage(response, {
+        title: options.title ?? path.basename(root) ?? "Tab app",
+        css: hasCss ? `/styles.css?v=${version}` : null,
+      });
       return;
     }
 
@@ -305,9 +339,11 @@ export async function startDevServer(entry, options = {}) {
     });
   }
 
-  // Fail fast with a clear message if the entry does not compile.
+  // Fail fast with a clear message if the entry does not compile. In server
+  // rendering mode a broken page is fine to start with: every request answers
+  // with the error page until the file is fixed.
   const initial = await check();
-  if (initial.problems.length) {
+  if (initial.problems.length && !ssr) {
     const { error, source } = initial.problems[0];
     const message = error instanceof TabError ? formatError(error, source, { color: false }) : String(error?.stack ?? error);
     await new Promise((resolve) => server.close(resolve));
@@ -342,6 +378,20 @@ export function rewriteImports(code, version) {
     const query = rest.join("?");
     return `${before}${pathPart}?${query ? `${query}&` : ""}v=${version}${after}`;
   });
+}
+
+/** Serve a readable error page instead of a blank screen. */
+function sendErrorPage(response, error, { root, entryPath }) {
+  const filename = error instanceof TabError && error.filename ? error.filename : path.basename(entryPath);
+  let source = null;
+  try {
+    source = readFileSync(path.resolve(root, filename), "utf8");
+  } catch {
+    source = null;
+  }
+  const status = error instanceof TabError ? 500 : 500;
+  response.writeHead(status, { "Content-Type": MIME[".html"], "Cache-Control": "no-cache" });
+  response.end(errorPageHTML(error, { filename, source, status }));
 }
 
 /**

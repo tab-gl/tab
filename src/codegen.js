@@ -119,6 +119,9 @@ class Compiler {
     this.format = options.format ?? "esm";
     this.runtimePath = options.runtimePath ?? "./runtime.js";
     this.mountSelector = options.mount ?? "#app";
+    // `ssr` emits `$tab.hydrate(...)`: on the server that renders HTML, in the
+    // browser it adopts the HTML the server sent.
+    this.renderMode = options.ssr ? "hydrate" : "mount";
     this.writer = new Writer();
     this.moduleScope = new Scope(null, "module");
     this.scope = this.moduleScope;
@@ -243,7 +246,7 @@ class Compiler {
     if (!this.rootView) return;
     const w = this.writer;
     w.nl();
-    w.lineStart(this.rootView).write(`${this.runtime("mount")}(${JSON.stringify(this.mountSelector)}, function () {`).nl();
+    w.lineStart(this.rootView).write(`${this.runtime(this.renderMode)}(${JSON.stringify(this.mountSelector)}, function () {`).nl();
     w.indent += 1;
     const children = this.template(this.rootView.template.children, this.moduleScope);
     w.write(`return ${children};`).nl();
@@ -773,6 +776,7 @@ function indentText(text, indent) {
  *   format       "esm" (default) or "module" (function wrapper for bundles)
  *   runtimePath  specifier for the runtime import (esm only)
  *   mount        selector for the root view (default "#app")
+ *   ssr          emit `$tab.hydrate(...)` instead of `$tab.mount(...)`
  */
 export function compile(source, options = {}) {
   return new Compiler(source, options).run();

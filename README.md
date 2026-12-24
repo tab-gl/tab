@@ -46,6 +46,7 @@ node src/cli.js run examples/counter/main.tab
 | Command | What it does |
 | --- | --- |
 | `tab run <entry.tab>` | Dev server with hot reload. State survives every edit. |
+| `tab serve <entry.tab>` | Server-rendered dev server: HTML per request, hydrated in the browser. |
 | `tab build <entry.tab>` | Bundles to `dist/app.js` + `dist/index.html` + a source map. |
 | `tab fmt [paths…]` | Formats `.tab` files. `--check` lists what would change. |
 | `tab test [paths…]` | Runs every `*.test.tab` file. |
@@ -273,6 +274,60 @@ registry keyed by component and name, so **the app keeps its state while you edi
 into an input, edit a component, save: the text is still there.
 
 Compile errors show up as an overlay without breaking the running app.
+
+## Server rendering
+
+`tab serve` renders the page's HTML on the server for **every request**, so the first
+paint is the real markup — no blank screen, and the page reads fine with JavaScript off.
+The browser then hydrates that markup and the page becomes interactive.
+
+```sh
+$ tab serve src/main.tab
+Tab server-rendered dev server ready
+  local:    http://localhost:3000/
+  mode:     HTML is rendered on every request, then hydrates in the browser
+```
+
+`tab run --ssr` is the same thing. Nothing is built ahead of time: the `.tab` files are
+compiled when the request comes in, so editing a file and refreshing shows the new HTML.
+
+```sh
+$ curl -s localhost:3000/ | head -c 300
+<div id="app"><main><h1>Count: 3</h1><button>Add one</button></main></div>
+<script>globalThis.__tabState = {"module:main.tab#count":3};</script>
+<script type="module">…</script>
+```
+
+Three things make it work:
+
+* **The same escaping on both sides.** Text and attribute values go through one function,
+  so `"Hello <world>"` is `Hello &lt;world&gt;` on the server and the same characters in the
+  DOM after hydration.
+* **The state travels with the page.** Every value the render created is collected under
+  the key the browser will compute for it (`module:main.tab#count`, `/root/0:Counter.count`)
+  and shipped as JSON — escaped so it cannot break out of its `<script>`. Hydration starts
+  from those values instead of the defaults.
+* **Hydration adopts, it does not rebuild.** The client walks the existing nodes, attaches
+  event handlers and reuses them, so the DOM that was painted is the DOM you interact
+  with. If the markup and the view disagree, the page falls back to a full render.
+
+Components, props, keyed lists and `store()` all render on the server. `onMount` runs in
+the browser only — after hydration — so timers and listeners are never started twice.
+Any page-shaped URL (`/about`, `/settings/profile`) gets the rendered app as well, so a
+route survives a hard refresh; missing files still 404.
+
+A broken page answers with a readable error page instead of a blank response, including
+the file, line and caret:
+
+```sh
+$ curl -sI localhost:3000/            # HTTP/1.1 500
+$ curl -s localhost:3000/ | grep -A3 'could not compile'
+Tab could not compile this page
+error: Unexpected end of file
+  --> src/main.tab:2:13
+```
+
+`tab run` (client-only) and `tab build` are unchanged.
 
 ## Builds
 

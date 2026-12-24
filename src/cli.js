@@ -17,7 +17,8 @@ const VERSION = "0.2.0";
 const USAGE = `Tab ${VERSION} — a small language for building apps, compiled to plain JavaScript.
 
 Usage:
-  tab run <entry.tab> [--port 3000] [--host 0.0.0.0] [--types]
+  tab run <entry.tab> [--port 3000] [--host 0.0.0.0] [--types] [--ssr]
+  tab serve [entry.tab] [--port 3000]      server rendering, no build step
   tab build <entry.tab> [--out <dir>] [--types] [--title "My app"]
   tab fmt [files or dirs...] [--check]
   tab test [files or dirs...] [--types] [--verbose]
@@ -26,6 +27,7 @@ Usage:
 
 Examples:
   tab init my-app && cd my-app && tab run src/main.tab
+  tab serve src/main.tab          # HTML on every request, hydrated in the browser
   tab build src/main.tab          # writes dist/app.js and dist/index.html
   tab fmt src                     # format every .tab file under src
   tab test                        # run all *.test.tab files
@@ -101,6 +103,20 @@ function printProblems(problems) {
   }
 }
 
+async function commandServe(args) {
+  args.flags.ssr = true;
+  if (!args._[0]) {
+    // `tab serve` with no argument looks for the usual entry files.
+    for (const candidate of ["src/main.tab", "main.tab", "app.tab"]) {
+      if (await stat(path.resolve(candidate)).then((info) => info.isFile(), () => false)) {
+        args._[0] = candidate;
+        break;
+      }
+    }
+  }
+  return commandRun(args);
+}
+
 async function commandRun(args) {
   const entry = await requireEntry(args._[0]);
   const port = Number(args.flags.port ?? 3000);
@@ -117,17 +133,20 @@ async function commandRun(args) {
   }
 
   try {
+    const ssr = Boolean(args.flags.ssr);
     const server = await startDevServer(entry, {
       port,
       host: (args.flags.host ?? "0.0.0.0"),
       types: Boolean(args.flags.types),
       title: args.flags.title,
       shell: Boolean(args.flags.shell),
+      ssr,
     });
-    console.log(`${paint("36;1", "Tab")} dev server ready`);
+    console.log(`${paint("36;1", "Tab")} ${ssr ? "server-rendered dev server ready" : "dev server ready"}`);
     console.log(`  ${paint("2", "local:")}   ${server.url}`);
     console.log(`  ${paint("2", "entry:")}   ${path.relative(process.cwd(), entry)}`);
     console.log(`  ${paint("2", "watching:")} ${path.dirname(path.relative(process.cwd(), entry)) || "."}`);
+    if (ssr) console.log(`  ${paint("2", "mode:")}    HTML is rendered on every request, then hydrates in the browser`);
     console.log(`  ${paint("2", "hot reload keeps state. Ctrl+C to stop.")}`);
     const shutdown = async () => {
       await server.close();
@@ -294,7 +313,7 @@ async function main() {
   const commands = {
     run: commandRun,
     dev: commandRun,
-    serve: commandRun,
+    serve: commandServe,
     build: commandBuild,
     fmt: commandFmt,
     format: commandFmt,

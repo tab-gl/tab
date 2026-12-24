@@ -5,7 +5,7 @@
 // Rendering is "render the tree, patch the DOM": a state change rerenders the
 // component tree into virtual nodes and the patcher updates the existing DOM in
 // place, which keeps focus, carets and scroll positions stable.
-import { toArray } from "./stdlib.js";
+import { toArray, escapeHTML } from "./stdlib.js";
 
 export * from "./stdlib.js";
 
@@ -138,6 +138,12 @@ export function state(initial, key = null) {
     existing.owner = owner;
     return existing;
   }
+  // Server rendering hands its values over before the app boots, so hydration
+  // starts from what the page already shows instead of from the defaults.
+  const handedOver = globalThis.__tabState;
+  if (handedOver && Object.hasOwn(handedOver, devKey)) value = handedOver[devKey];
+  // `tab serve` sets a Map here to collect every value the server rendered.
+  const collect = globalThis.__tabCollectState ?? null;
   const cell = {
     owner,
     key: devKey,
@@ -150,6 +156,7 @@ export function state(initial, key = null) {
       if (isStore) initial.write(nextValue);
       if (nextValue === value) return nextValue;
       value = nextValue;
+      if (collect) collect.set(devKey, nextValue);
       notify();
       return nextValue;
     },
@@ -162,6 +169,7 @@ export function state(initial, key = null) {
     requestRender();
   }
   if (registry) registry.set(devKey, cell);
+  if (collect) collect.set(devKey, unwrap(value));
   return cell;
 }
 
@@ -328,6 +336,20 @@ function runMountHooks(instance) {
 
 // ------------------------------------------------------------------ rendering
 
+/** Adjacent text vnodes become one, matching how the browser parses HTML. */
+function mergeText(nodes) {
+  const out = [];
+  for (const node of nodes) {
+    const previous = out[out.length - 1];
+    if (node.type === TEXT && previous?.type === TEXT) {
+      out[out.length - 1] = { type: TEXT, value: previous.value + node.value };
+      continue;
+    }
+    out.push(node);
+  }
+  return out;
+}
+
 function expand(nodes, instance, state) {
   const out = [];
   for (const node of nodes) {
@@ -368,7 +390,7 @@ function expand(nodes, instance, state) {
         tag: node.tag,
         props: node.props,
         key: node.key,
-        children: expand(node.children, instance, state),
+        children: mergeText(expand(node.children, instance, state)),
       });
     } else if (node.type === TEXT) {
       out.push({ type: TEXT, value: String(node.value) });
@@ -393,7 +415,7 @@ function renderInstance(instance) {
     if (slot.key != null) state.keyed.set(slot.key, slot);
     else state.unkeyed.push(slot);
   }
-  const expanded = expand(normalize(rendered), instance, state);
+  const expanded = mergeText(expand(normalize(rendered), instance, state));
   for (const slot of state.keyed.values()) disposeInstance(slot.instance);
   for (let index = state.unkeyedIndex; index < state.unkeyed.length; index += 1) {
     disposeInstance(state.unkeyed[index].instance);
@@ -598,16 +620,8 @@ function patchChildren(parent, oldChildren = [], newChildren = []) {
  * Mount a render function into a DOM node. Called once per file that has a
  * top-level `view { ... }`.
  */
-export function mount(selector, render) {
-  if (typeof document === "undefined") throw new Error("Tab can only mount in a browser (no document found)");
-  const root = document.querySelector(selector);
-  if (!root) throw new Error(`Tab could not find the mount element '${selector}'`);
-  dispose(selector);
-  // Mounting again (a hot reload, or a second app in a test) starts from an
-  // empty container instead of stacking a second tree on top of the old one.
-  if (typeof root.replaceChildren === "function") root.replaceChildren();
-  else root.textContent = "";
-  const instance = {
+function appInstance(render) {
+  return {
     def: { name: "app", setup: () => render },
     props: {},
     children: [],
@@ -617,16 +631,116 @@ export function mount(selector, render) {
     cleanups: [],
     mounted: false,
     dead: false,
+    dirty: false,
     render,
   };
+}
+
+function clearRoot(root) {
+  if (typeof root.replaceChildren === "function") root.replaceChildren();
+  else root.textContent = "";
+}
+
+function runModuleHooks() {
+  for (const hook of moduleHooks.splice(0)) {
+    try {
+      hook();
+    } catch (error) {
+      console.error("Tab onMount hook failed", error);
+    }
+  }
+}
+
+export function mount(selector, render) {
+  if (typeof document === "undefined") throw new Error("Tab can only mount in a browser (no document found)");
+  const root = document.querySelector(selector);
+  if (!root) throw new Error(`Tab could not find the mount element '${selector}'`);
+  dispose(selector);
+  // Mounting again (a hot reload, or a second app in a test) starts from an
+  // empty container instead of stacking a second tree on top of the old one.
+  clearRoot(root);
+  const instance = appInstance(render);
   const app = { selector, root, instance, vnodes: [] };
-  instance.mounted = false;
-  instance.render = render;
   apps.set(selector, app);
   renderApp(app);
   return () => {
     if (apps.get(selector) === app) dispose(selector);
   };
+}
+
+/**
+ * Take over HTML that was rendered on the server. The nodes already in the
+ * container are adopted — no `innerHTML` wipe — and their event handlers are
+ * attached. If anything does not line up with the view, the app falls back to a
+ * normal render.
+ */
+export function hydrate(selector, render) {
+  if (typeof document === "undefined") throw new Error("Tab can only hydrate in a browser (no document found)");
+  const root = document.querySelector(selector);
+  if (!root) throw new Error(`Tab could not find the mount element '${selector}'`);
+  dispose(selector);
+  const instance = appInstance(render);
+  const vnodes = renderInstance(instance);
+  let adopted = false;
+  try {
+    adopted = adoptChildren(root, vnodes);
+  } catch {
+    adopted = false;
+  }
+  if (!adopted) {
+    clearRoot(root);
+    patchChildren(root, [], vnodes);
+  }
+  const app = { selector, root, instance, vnodes, hydrated: adopted };
+  apps.set(selector, app);
+  runMountHooks(instance);
+  runModuleHooks();
+  return () => {
+    if (apps.get(selector) === app) dispose(selector);
+  };
+}
+
+/** True when the mount was able to take over the server's HTML. */
+export function hydrated(selector = "#app") {
+  return apps.get(selector)?.hydrated === true;
+}
+
+/**
+ * Attach vnodes to existing DOM nodes. Returns false the moment the markup and
+ * the view disagree, so the caller can render from scratch instead.
+ */
+function adoptChildren(parent, vnodes) {
+  const nodes = [...(parent.childNodes ?? [])];
+  let index = 0;
+  for (const vnode of vnodes) {
+    const node = nodes[index];
+    if (vnode.type === TEXT) {
+      if (!node || node.nodeType !== 3 || String(node.nodeValue) !== String(vnode.value)) return false;
+      vnode.dom = node;
+      index += 1;
+      continue;
+    }
+    if (vnode.type === RAW) {
+      if (!node) return false;
+      vnode.dom = node;
+      index += 1;
+      continue;
+    }
+    if (vnode.type !== ELEMENT) return false;
+    if (!node || node.nodeType !== 1) return false;
+    if (String(node.tagName ?? "").toLowerCase() !== String(vnode.tag).toLowerCase()) return false;
+    vnode.dom = node;
+    patchProps(node, {}, vnode.props);
+    patchEvents(node, {}, vnode.props.on);
+    if (String(vnode.tag).toLowerCase() === "textarea" && vnode.props && "value" in vnode.props) {
+      // The server wrote the value as text; the property takes over from here.
+      while (node.firstChild) node.removeChild(node.firstChild);
+    } else if (!adoptChildren(node, vnode.children ?? [])) {
+      return false;
+    }
+    index += 1;
+  }
+  return index === nodes.length;
 }
 
 export function dispose(selector) {
@@ -638,6 +752,91 @@ export function dispose(selector) {
 
 export function disposeAll() {
   for (const selector of [...apps.keys()]) dispose(selector);
+}
+
+// ------------------------------------------------------------ server render
+
+const VOID_ELEMENTS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+  "param", "source", "track", "wbr",
+]);
+
+function styleToText(value) {
+  return Object.entries(value)
+    .map(([property, styleValue]) => `${property.startsWith("--") ? property : property.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}: ${styleValue}`)
+    .join("; ");
+}
+
+/** Attributes exactly the ones `setProp` would produce, escaped like text. */
+function attributesToHTML(tag, props = {}) {
+  let out = "";
+  for (const [name, value] of Object.entries(props)) {
+    if (name === "key" || name === "on") continue;
+    if (name === "class" || name === "className") {
+      if (value == null || value === false || value === "") continue;
+      out += ` class="${escapeHTML(String(value))}"`;
+      continue;
+    }
+    if (name === "style" && value && typeof value === "object") {
+      out += ` style="${escapeHTML(styleToText(value))}"`;
+      continue;
+    }
+    if (name === "checked" || name === "selected") {
+      if (value) out += ` ${name}=""`;
+      continue;
+    }
+    if (name === "value" && tag === "textarea") continue;
+    if (value === false || value == null) continue;
+    if (value === true) {
+      out += ` ${name}=""`;
+      continue;
+    }
+    out += ` ${name}="${escapeHTML(String(value))}"`;
+  }
+  return out;
+}
+
+/** Serialize one vnode. Text and attribute values use the same escaping. */
+export function vnodeToHTML(vnode) {
+  if (!vnode) return "";
+  if (vnode.type === TEXT) return escapeHTML(vnode.value);
+  if (vnode.type === RAW) return String(vnode.value ?? "");
+  if (vnode.type !== ELEMENT) return "";
+  const tag = String(vnode.tag);
+  const lower = tag.toLowerCase();
+  const attributes = attributesToHTML(lower, vnode.props);
+  if (VOID_ELEMENTS.has(lower)) return `<${tag}${attributes}>`;
+  if (lower === "textarea" && vnode.props && vnode.props.value != null) {
+    return `<${tag}${attributes}>${escapeHTML(String(vnode.props.value))}</${tag}>`;
+  }
+  let inner = "";
+  for (const child of vnode.children ?? []) inner += vnodeToHTML(child);
+  return `<${tag}${attributes}>${inner}</${tag}>`;
+}
+
+let lastRender = null;
+
+/**
+ * Render a view to an HTML string instead of a DOM. Used by `tab serve`; the
+ * expansion is the same one the browser runs, so component paths — and
+ * therefore state keys — line up when the page hydrates.
+ */
+export function renderToHTML(selector, render) {
+  const instance = appInstance(render);
+  const vnodes = renderInstance(instance);
+  const html = vnodes.map((vnode) => vnodeToHTML(vnode)).join("");
+  // Nothing runs on the server: `onMount` waits for the browser to hydrate.
+  moduleHooks.length = 0;
+  instance.dead = true;
+  lastRender = { selector, html, vnodes };
+  return lastRender;
+}
+
+/** The most recent server render, read by the `tab serve` process. */
+export function takeRender() {
+  const result = lastRender;
+  lastRender = null;
+  return result;
 }
 
 /** Test helper: read the current virtual tree for a mount. */

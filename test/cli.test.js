@@ -147,3 +147,33 @@ test("tab run refuses a missing entry", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("tab serve renders the page before the client runs", async () => {
+  const dir = await tempDir();
+  const { spawn } = await import("node:child_process");
+  const child = spawn(process.execPath, [cli, "serve", "main.tab", "--port", "0"], { cwd: dir });
+  try {
+    await writeFile(path.join(dir, "main.tab"), `state count = 5\nview { <h1>Count: {count}</h1> }`, "utf8");
+    const url = await new Promise((resolve, reject) => {
+      let output = "";
+      const timer = setTimeout(() => reject(new Error(`serve did not start: ${output}`)), 8000);
+      child.stdout.on("data", (chunk) => {
+        output += chunk.toString();
+        const match = /http:\/\/localhost:(\d+)\//.exec(output);
+        if (match) {
+          clearTimeout(timer);
+          resolve(`http://localhost:${match[1]}/`);
+        }
+      });
+      child.stderr.on("data", (chunk) => {
+        output += chunk.toString();
+      });
+    });
+    const html = await fetch(url).then((response) => response.text());
+    assert.match(html, /<div id="app"><h1>Count: 5<\/h1><\/div>/);
+    assert.match(html, /__tabState/);
+  } finally {
+    child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+  }
+});

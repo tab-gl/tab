@@ -102,7 +102,7 @@ export function parseImports(source, filename) {
  * Compile one source string for a file inside `root`.
  * Keeps `filename` relative so diagnostics read `src/main.tab:4:7`.
  */
-export function compileSource(source, { filename, root = path.dirname(filename), runtimePath, format = "esm", mount = "#app", moduleId: givenId = null }) {
+export function compileSource(source, { filename, root = path.dirname(filename), runtimePath, format = "esm", mount = "#app", moduleId: givenId = null, ssr = false }) {
   const moduleId = givenId ?? relativeId(root, path.resolve(filename));
   return compile(source, {
     filename: moduleId,
@@ -110,6 +110,7 @@ export function compileSource(source, { filename, root = path.dirname(filename),
     runtimePath,
     format,
     mount,
+    ssr,
   });
 }
 
