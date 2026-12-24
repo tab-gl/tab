@@ -1,45 +1,349 @@
 # Tab
 
-A small, English-first programming language for building reactive apps. Tab is hand-written and compiles `.tab` files to plain JavaScript, using a tiny DOM runtime with no framework, bundler, or source maps.
-
-## Run it
-
-Requires Node.js 20 or newer.
-
-```sh
-npm link
-tab build examples/counter.tab
-tab build examples/counter.tab --watch
-tab dev examples/counter.tab
-```
-
-Open the URL printed by `tab dev`. It recompiles imported Tab files as they are requested and reloads the page when a `.tab` file changes. The root `index.html` loads the built counter example.
-
-## A small app
+**A small language for building apps.** Write `.tab` files, get plain JavaScript with a
+reactive runtime. No bundler config, no dependencies, no build step to think about.
 
 ```tab
 state count = 0
 
-fn increment() {
+do add() {
   count = count + 1
 }
 
 view {
   <main>
     <h1>Count: {count}</h1>
-    <button on:click={increment}>Add one</button>
+    <button on:click={add}>Add one</button>
   </main>
 }
 ```
 
-## Language
+That is a whole app. `tab run main.tab` serves it; `tab build main.tab` produces a
+self-contained `dist/app.js` you can drop on any static host.
 
-The first release supports `let`, top-level `state`, numbers, strings (with `{expression}` interpolation), booleans, `null`, arrays, objects, `if`/`else`, `while`, named and anonymous `fn` functions, closures, imports/exports, line and block comments, and a `view` block with HTML tags, interpolated text/attributes, and `on:event={handler}` listeners. State writes rerender mounted views. The `each(array, fn(item) { ... })` helper renders escaped list items.
+Tab is deliberately small: one file format, one runtime, five commands. The language reads
+like English (`do`, `state`, `view`, `let`) and stays out of the way of the markup you were
+going to write anyway.
 
-`state` declarations are top-level. `each` escapes its returned text; values inside `view` are escaped by default. HTML in a `view` is static except for `{expression}` insertions and event attributes. Imports use named exports and relative `.tab` paths.
+---
 
-The implementation pipeline is a hand-written lexer, recursive-descent/precedence parser, AST, and JavaScript emitter. Type checking is not included yet.
+## Quick start
+
+```sh
+npx tab-language init my-app
+cd my-app
+npx tab-language run src/main.tab   # dev server with hot reload
+```
+
+Or, from a checkout of this repository:
+
+```sh
+node src/cli.js run examples/counter/main.tab
+```
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `tab run <entry.tab>` | Dev server with hot reload. State survives every edit. |
+| `tab build <entry.tab>` | Bundles to `dist/app.js` + `dist/index.html` + a source map. |
+| `tab fmt [paths…]` | Formats `.tab` files. `--check` lists what would change. |
+| `tab test [paths…]` | Runs every `*.test.tab` file. |
+| `tab init [dir]` | Scaffolds a project that already runs, builds and passes its tests. |
+
+Useful flags: `--types` (type check first), `--port`, `--out`, `--title`, `--force`,
+`--check`, `--verbose`.
+
+---
+
+## The language
+
+### State is the app
+
+```tab
+state name = "world"
+state count = 0
+```
+
+`state` creates a reactive value. Assigning to it rerenders only the DOM that reads it —
+there is no `setState`, no dependencies array, no subscriptions.
+
+```tab
+do bump() {
+  count = count + 1          // this is the whole update story
+}
+```
+
+### Views are markup
+
+`view { … }` is a block of HTML with `{expressions}` inside. Attributes, events, nested
+elements: all the HTML you know, plus values.
+
+```tab
+view {
+  <main class={count > 0 ? "busy" : ""}>
+    <h1>Hello {name}</h1>
+    <button on:click={bump} disabled={count > 9}>Count: {count}</button>
+  </main>
+}
+```
+
+* Text and `{values}` render next to each other: `<p>Count: {count}</p>`.
+* `on:click`, `on:input`, `on:change`, `on:submit`, `on:keydown` … attach handlers.
+* Attributes take `{expressions}` or plain strings; void tags (`<br>`, `<input>`) stay
+  unclosed, components always self-close (`<Counter />`).
+* HTML comments and `//` comments inside a view are kept by the formatter.
+
+### Control flow reads like sentences
+
+```tab
+view {
+  {if (count === 0) {
+    <p>Nothing yet.</p>
+  } else if (count === 1) {
+    <p>One click.</p>
+  } else {
+    <p>{count} clicks.</p>
+  }}
+
+  <ul>
+    {for (item, index of items) key={item.id} {
+      <li>{index + 1}. {item.text}</li>
+    }}
+  </ul>
+}
+```
+
+`key={…}` lets the runtime move DOM nodes instead of rebuilding them, so inputs keep focus
+and focus stays where you left it. Inside `{for …}` the loop variable is in scope.
+
+Ternary and `??` work exactly where you expect:
+
+```tab
+view {
+  <p>{user ? user.name : "guest"}</p>
+  <p>{settings.title ?? "Untitled"}</p>
+}
+```
+
+### Functions and components are the same keyword
+
+Any `do` with a `view` is a component.
+
+```tab
+// components/counter.tab
+export do Counter(step = 1, start = 0) {
+  state count = start
+
+  do add() {
+    count = count + step
+  }
+
+  view {
+    <section>
+      <p>{count}</p>
+      <button on:click={add}>+{step}</button>
+    </section>
+  }
+}
+```
+
+```tab
+// main.tab
+import { Counter } from "./components/counter.tab"
+
+view {
+  <main>
+    <Counter step={2} />
+    <Counter start={10} />
+  </main>
+}
+```
+
+* Props are plain parameters; `step = 1` is a default.
+* `state` inside a component belongs to that instance — two `<Counter />`s never share.
+* Children arrive as `children`: `<Card title="Hi">anything</Card>` renders `{children}`
+  inside the card.
+* Lifecycle: `onMount(do() { … })` and `onCleanup(do() { … })`.
+
+### Modules
+
+```tab
+export let version = 2
+export do format(n) { return "#" + n }
+export { format as render }              // rename on the way out
+export { where, when } from "./time.tab" // pass through another module
+```
+
+```tab
+import { format, version } from "./lib/format.tab"
+```
+
+Exports stay live: if a module reassigns `version`, importers see the new value.
+
+### The standard library
+
+No imports needed — these names are always in scope:
+
+| | |
+| --- | --- |
+| Lists | `push(list, item)`, `pop(list)`, `filter(list, fn)`, `map(list, fn)`, `join(list, sep)` |
+| Data | `fetchJSON(url)` — resolves to parsed JSON, rejects with a readable message |
+| Storage | `store("key", initial)` — a `state` that persists in `localStorage` |
+| Browser | `navigate("/path")` — sets the hash, `escapeHTML(value)` |
+
+List helpers return new lists, which is what makes `items = push(items, item)` trigger a
+rerender.
+
+### Tests are `.tab` files too
+
+```tab
+// lib/todo.test.tab
+import { addItem } from "./todo.tab"
+
+test("addItem ignores blanks", do() {
+  assertEqual(addItem([], "   "), [])
+  assertEqual(addItem([], "milk")[0].text, "milk")
+})
+```
+
+```sh
+$ tab test
+ok 1 - lib/todo.test.tab › addItem ignores blanks
+ok 2 - lib/todo.test.tab › ids keep counting up
+
+4 passed, 0 failed
+```
+
+`test(name, fn)`, `assert(condition, message)` and `assertEqual(actual, expected, message)`
+are built in. A bare `assert(...)` at the top of a file is a test of its own.
+
+### Types are optional
+
+Tab compiles without a type pass. Add annotations when you want them and run with
+`--types`:
+
+```tab
+state name: string = ""
+state count: number = 0
+
+do greet(who: string): string {
+  return "hello " + who
+}
+```
+
+```sh
+$ tab build src/main.tab --types
+error: Cannot assign 'string' to 'number'
+  --> src/main.tab:2:7
+   |
+ 2 | state count: number = "zero"
+   |        ^^^^^
+```
+
+Only annotated code is checked, so you can adopt types one function at a time.
+
+---
+
+## Errors you can read
+
+Compile errors point at the line, the column and the fix:
+
+```sh
+$ tab run src/main.tab
+error: Unknown component 'Countr'
+  --> src/main.tab:7:6
+   |
+ 7 |     <Countr step={1} />
+   |      ^^^^^^
+   |
+   = help: did you mean 'Counter'?
+```
+
+The same care is spent on runtime warnings (a bad `onMount` cleanup, a failed fetch) and on
+the dev server overlay: fix the file, save it, and the overlay closes itself.
+
+---
+
+## Dev server and hot reload
+
+`tab run` compiles each `.tab` file on request and watches the project. When a file
+changes, the browser re-imports the graph and mounts it again — but state cells live in a
+registry keyed by component and name, so **the app keeps its state while you edit**. Type
+into an input, edit a component, save: the text is still there.
+
+Compile errors show up as an overlay without breaking the running app.
+
+## Builds
+
+```sh
+$ tab build src/main.tab
+built dist/
+  dist/app.js
+  dist/index.html
+  dist/app.js.map
+  6 modules, 30.4 kB, source map included
+```
+
+`dist/app.js` is a single IIFE that carries the runtime, the standard library and your
+modules. No loader, no import maps, no `type="module"` needed. Open `dist/index.html` from
+the filesystem and it works.
+
+---
+
+## How it works
+
+```
+.tab source
+   │  lexer.js ── tokens (view bodies are captured raw)
+   │  parser.js ─ AST (statements, functions, imports)
+   │  view.js ─── templates → Text | Element | Expr | If | For
+   │  types.js ── optional annotations pass
+   │  codegen.js  AST → JavaScript, with source mappings
+   │  bundler.js  modules → one IIFE, inlined runtime
+   ▼
+plain JavaScript
+```
+
+* `runtime/` — the reactive core: `state`, components, keyed lists, DOM patching, hooks.
+  No dependencies.
+* `src/` — the toolchain: lexer, parser, template parser, type checker, code generator,
+  formatter, bundler and dev server.
+* `test/` — 182 tests: every language feature, the formatter's round trips, module
+  semantics, the CLI, the dev server and every example.
+
+The generated code is readable on purpose: `state count = 0` becomes
+`const $s0 = $tab.state(0, "main.tab#count")` and `{count}` becomes `$s0.get()`.
+
+---
 
 ## Examples
 
-See `examples/` for counter, list, form, todo, timer, and fetch-a-URL apps.
+| Example | Shows |
+| --- | --- |
+| [`counter`](examples/counter/main.tab) | components, props with defaults, local state |
+| [`todo`](examples/todo/main.tab) | keyed lists, `store()` persistence, `else if`, tests |
+| [`form`](examples/form/main.tab) | input handling, validation, annotated types |
+| [`fetch`](examples/fetch/main.tab) | `fetchJSON`, loading and error states, `??` |
+| [`timer`](examples/timer/main.tab) | `onMount` / `onCleanup`, toggling behaviour |
+| [`router`](examples/router/main.tab) | hash routing with `navigate` and `hashchange` |
+| [`layout`](examples/layout/main.tab) | children inside a component, mixed content |
+
+```sh
+node src/cli.js run examples/todo/main.tab
+node src/cli.js test examples/todo
+```
+
+## Notes and limits
+
+* Components render into `#app` unless you mount somewhere else yourself.
+* No `await` (use `.then()` — the compiler suggests the rewrite), no `this`, no classes,
+  no build plugins. Modules, state, markup and functions are the whole surface.
+* Everything compiles to ES2020. Any browser from the last few years works.
+
+```sh
+node --test                     # the full suite
+node src/cli.js fmt src test examples
+```
+
+MIT licensed.

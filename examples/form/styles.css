@@ -1,0 +1,9 @@
+body { background: #f4f6fb; font-family: system-ui, sans-serif; color: #1f2937; }
+.app { max-width: 460px; margin: 3rem auto; padding: 2rem; background: white; border-radius: 16px; box-shadow: 0 10px 24px rgb(20 20 40 / 8%); }
+h1 { margin: 0 0 1.25rem; font-size: 1.35rem; }
+.field { display: block; margin-bottom: 1rem; }
+.field span { display: block; font-size: .85rem; color: #6b7280; margin-bottom: .25rem; }
+.field input { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem .6rem; border: 1px solid #d1d5db; border-radius: 8px; }
+button { font: inherit; padding: .5rem 1rem; border-radius: 9px; border: 1px solid #2563eb; background: #2563eb; color: white; cursor: pointer; }
+.hint { color: #b45309; font-size: .85rem; min-height: 1.2em; }
+.ok { color: #047857; font-weight: 600; }

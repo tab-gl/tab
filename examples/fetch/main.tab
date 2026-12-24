@@ -1,0 +1,47 @@
+// `fetchJSON` is part of the standard library: it rejects with a readable
+// message when the response is not JSON, so one `.catch` covers everything.
+state url = "https://api.github.com/repos/tab-gl/tab"
+state status = "idle"
+state repo = null
+
+do load() {
+  status = "loading"
+  fetchJSON(url).then(do(result) {
+  repo = result
+  status = "done"
+}).catch(do(error) {
+  repo = null
+  status = error.message
+})
+}
+
+view {
+  <main class="app">
+    <h1>Fetch a URL</h1>
+    <form
+      on:submit={do(event) {
+        event.preventDefault()
+        load()
+      }}
+    >
+      <input value={url} on:input={do(event) { url = event.target.value }}>
+      <button class="primary">Load</button>
+    </form>
+    {if (status === "loading") {
+      <p class="muted">Loading…</p>
+    } else if (status === "done") {
+      <dl>
+        <dt>Name</dt>
+        <dd>{repo.full_name ?? "unknown"}</dd>
+        <dt>Stars</dt>
+        <dd>{repo.stargazers_count ?? 0}</dd>
+        <dt>Description</dt>
+        <dd>{repo.description ?? "No description"}</dd>
+      </dl>
+    } else if (status !== "idle") {
+      <p class="error">{status}</p>
+    } else {
+      <p class="muted">Pick a URL and press Load.</p>
+    }}
+  </main>
+}

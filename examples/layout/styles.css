@@ -1,0 +1,8 @@
+body { background: #f5f3ff; font-family: system-ui, sans-serif; color: #1e1b4b; }
+.app { max-width: 780px; margin: 3rem auto; padding: 0 1.5rem; }
+.lede { color: #5b21b6; margin-top: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+.card { background: white; border-radius: 14px; padding: 1.25rem; box-shadow: 0 8px 20px rgb(30 27 75 / 8%); }
+.card h2 { margin: 0 0 .75rem; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: #7c3aed; }
+.body ul { margin: 0; padding-left: 1.1rem; }
+.body p { margin: 0; line-height: 1.55; }

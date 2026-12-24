@@ -1,12 +1,63 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tab app</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tab — a small language for building apps</title>
+    <style>
+      :root { color-scheme: light dark; --accent: #4f46e5; }
+      body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #f7f7fb; color: #16161d; }
+      main { max-width: 720px; margin: 4rem auto; padding: 0 1.5rem; }
+      h1 { font-size: 2.4rem; margin: 0 0 .5rem; letter-spacing: -.02em; }
+      p.lede { font-size: 1.1rem; color: #52525b; margin: 0 0 2rem; }
+      pre { background: #16161d; color: #e4e4e7; padding: 1.25rem; border-radius: 12px; overflow-x: auto; font-size: .875rem; line-height: 1.6; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .term { background: #0f1015; color: #a5f3fc; padding: .75rem 1rem; border-radius: 10px; font-size: .85rem; }
+      ul { line-height: 1.9; padding-left: 1.1rem; }
+      a { color: var(--accent); }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0f1015; color: #ececf1; }
+        p.lede { color: #a1a1aa; }
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="./examples/counter.js"></script>
+    <main>
+      <h1>Tab</h1>
+      <p class="lede">
+        A small language for building apps. Write <code>.tab</code> files, get plain JavaScript with a
+        reactive runtime — no bundler config, no dependencies, no build step to think about.
+      </p>
+
+      <pre><code>import { Counter } from "./components/counter.tab"
+
+state greeting = "hello"
+
+view {
+  &lt;main&gt;
+    &lt;h1&gt;{greeting}&lt;/h1&gt;
+    &lt;Counter step={2} /&gt;
+  &lt;/main&gt;
+}</code></pre>
+
+      <h2>Try it</h2>
+      <div class="term">
+        npx tab-language init my-app<br />
+        cd my-app<br />
+        npx tab-language run src/main.tab
+      </div>
+
+      <h2>Examples</h2>
+      <ul>
+        <li><a href="examples/counter/main.tab">Counter</a> — components, props, local state</li>
+        <li><a href="examples/todo/main.tab">Todo</a> — keyed lists, persistent state, tests</li>
+        <li><a href="examples/form/main.tab">Form</a> — validation with <code>else if</code></li>
+        <li><a href="examples/fetch/main.tab">Fetch</a> — async data with <code>fetchJSON</code></li>
+        <li><a href="examples/timer/main.tab">Timer</a> — <code>onMount</code> / <code>onCleanup</code></li>
+        <li><a href="examples/router/main.tab">Router</a> — the URL as state</li>
+        <li><a href="examples/layout/main.tab">Layout</a> — children inside a component</li>
+      </ul>
+      <p class="lede">Run one with <code>node src/cli.js run examples/counter/main.tab</code>.</p>
+    </main>
   </body>
 </html>

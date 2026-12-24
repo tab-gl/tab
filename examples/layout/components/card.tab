@@ -1,0 +1,10 @@
+// Anything between <Card> and </Card> arrives as `children`, so a component can
+// wrap whatever the caller puts inside it.
+export do Card(title) {
+  view {
+    <section class="card">
+      <h2>{title}</h2>
+      <div class="body">{children}</div>
+    </section>
+  }
+}
