@@ -28,6 +28,12 @@ executable schemes on both render paths, including obfuscated ones (`java\tscrip
 `data:image/…` is allowed only on `src`. Attribute names are validated before
 serialisation.
 
+**Verification.** 286 tests. The browser build is checked three ways: the dependency-free
+suite, jsdom (real parser, selectors and events), and Playwright against real Chromium
+(defer/async, layout from the stylesheet, focus and caret preservation, CSP with and
+without `unsafe-eval`). `TAB_CHROMIUM=/path/to/chrome` points the Chromium suite at a build
+you already have.
+
 **Fixes.** `export { x }` no longer defines its getter twice when bundled; the parser and
 template parser use namespace imports for their cycle; quotes around a mustache in markup
 are text, not an unclosed string; `<col>` and `<link>` take children as UI tags; the dev

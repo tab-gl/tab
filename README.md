@@ -501,7 +501,7 @@ $ tab dist
 [4/4] verifying the written file
 built dist/tab.js
   9 modules: compiler, runtime, stdlib, UI tags
-  187.9 kB raw · 42.0 kB gzip · built in 38 ms
+  188.6 kB raw · 42.2 kB gzip · built in 45 ms
 ```
 
 The sizes above are measured from the file that was written, so they match what your
@@ -655,8 +655,10 @@ instead of `inline-1.tab`.
 ### 6. Things to know
 
 * **Content Security Policy.** Inline programs are compiled and then run with `new Function`,
-  so the page needs `unsafe-eval` (or a nonce-based `unsafe-eval` equivalent) for
-  `script-src`. If your CSP forbids that, compile ahead of time with `tab build` instead.
+  so the page needs `unsafe-eval` for `script-src`. If the policy forbids it, the program
+  does not run and the page shows an error block naming the directive, with the way out
+  (`allow 'unsafe-eval'`, or compile ahead of time with `tab build`). Both cases are covered
+  by the Chromium tests.
 * **Inline programs cannot `import`.** Everything a page needs has to be in the script, or
   in a project you bundle with `tab build`. Importing from an inline program is a clear
   error, not a silent failure.
@@ -711,10 +713,10 @@ plain JavaScript
   No dependencies.
 * `src/` — the toolchain: lexer, parser, template parser, type checker, code generator,
   formatter, bundler and dev server.
-* `test/` — 284 tests: every language feature, the UI tags, the browser build, the
+* `test/` — 286 tests: every language feature, the UI tags, the browser build, the
   formatter's round trips, module semantics, the CLI, the dev server and every example.
   264 of them run on a clean checkout; 12 more run once `npm install` brings in jsdom, and
-  8 are Playwright/Chromium tests.
+  10 drive real Chromium through Playwright.
 
 The generated code is readable on purpose: `state count = 0` becomes
 `const $s0 = $tab.state(0, "main.tab#count")` and `{count}` becomes `$s0.get()`.
@@ -730,6 +732,7 @@ npm install                 # adds jsdom + playwright (development only)
 npm run test:dom            # the browser build inside jsdom: real parser, selectors, events
 npx playwright install chromium
 npm run test:browser        # the same pages in real Chromium over HTTP, incl. CSP
+TAB_CHROMIUM=/path/to/chrome npm run test:browser   # ...or use a Chromium build you have
 ```
 
 * **`node --test`** — everything that does not need a browser: lexer, parser, codegen,
@@ -741,14 +744,17 @@ npm run test:browser        # the same pages in real Chromium over HTTP, incl. C
   real and `readyState` behaves like a page. Covers all 32 tags, reactivity, `data-mount`,
   several programs, error isolation, disposal and the URL filter.
 * **`npm run test:browser`** (`test/browser/chromium.test.js`) — Playwright drives real
-  Chromium against an HTTP server: `defer`/`async`, layout from the stylesheet
-  (`getComputedStyle`), clicks, disposal, and a Content-Security-Policy that allows
-  `unsafe-eval` versus one that does not. The tests skip (with the install command in the
-  message) when Playwright or the Chromium binary is missing.
+  Chromium against an HTTP server: `defer`/`async`, all 32 tags rendered by a real engine,
+  layout from the stylesheet (rows on one line, grid columns, a 48px avatar, a switch with
+  a box), clicks, focus and caret surviving a re-render, disposal, a broken program among
+  healthy ones, and a Content-Security-Policy that allows `unsafe-eval` versus one that
+  does not. It skips (with the install command in the message) when Playwright or the
+  Chromium binary is missing, and `TAB_CHROMIUM=/path/to/chrome` points it at a Chromium
+  build you already have.
 
 The Chromium suite is the one that can disagree with the rest: jsdom has no layout engine
-and does not enforce CSP. Both suites are checked by hand before a release; `npm test`
-stays green without either dependency.
+and does not enforce CSP. All three levels pass on this tree — `286 tests: 286 pass, 0 fail`
+with a browser available, and `264 pass / 22 skipped` on a clean checkout without one.
 
 ## Releasing
 

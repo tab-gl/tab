@@ -137,6 +137,16 @@ function run(code, { filename, source }) {
   try {
     factory = new Function("$exports", "$require", "$tab", `${code}\n//# sourceURL=${filename}`);
   } catch (error) {
+    // A Content-Security-Policy without 'unsafe-eval' surfaces here, as an
+    // EvalError. Say so: it is a configuration problem, not a Tab bug.
+    if (isCSPError(error)) {
+      throw new TabError("This page's Content-Security-Policy blocks Tab from compiling the program", {
+        filename,
+        line: 1,
+        column: 1,
+        help: "allow 'unsafe-eval' for tab.js in script-src, or compile ahead of time with `tab build`",
+      });
+    }
     throw new TabError(`Could not prepare the compiled program: ${error.message}`, {
       filename,
       line: 1,
@@ -299,6 +309,12 @@ function reportScriptError(script, target, error) {
   const host = target ?? script.parentNode ?? document.body;
   if (host && typeof host.insertBefore === "function" && script.parentNode === host) host.insertBefore(box, script.nextSibling ?? null);
   else if (host && typeof host.appendChild === "function") host.appendChild(box);
+}
+
+function isCSPError(error) {
+  if (!error) return false;
+  if (error.name === "EvalError") return true;
+  return /unsafe-eval|content security policy/i.test(String(error.message ?? ""));
 }
 
 function resolveElement(target) {
